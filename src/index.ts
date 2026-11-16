@@ -315,6 +315,18 @@ export interface NormalizedOdds extends NestedRefs {
   market_segment?: string
   odds: OddsValue
   line?: number
+  // Exchange last trade print: the price this selection last traded at on the
+  // exchange, in the row's three price formats, and when. The API sends all
+  // four `last_trade_*` keys or none; absent means no known trade (never `0`
+  // or `null`). Exchanges only (Smarkets). Wire keys are snake_case.
+  /** Last traded price, American format (same rounding as `odds_american`). */
+  last_trade_american?: number
+  /** Last traded price, decimal format (converted from `last_trade_american`). */
+  last_trade_decimal?: number
+  /** The exchange's own last traded price as an implied probability, strictly between 0 and 1. */
+  last_trade_probability?: number
+  /** ISO 8601 UTC time of that trade. */
+  last_trade_at?: string
   eventStartTime: string
   /**
    * ISO 8601 — when SharpAPI last refreshed this odd through its pipeline

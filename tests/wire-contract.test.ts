@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { SharpAPI } from '../src/index'
+import { type NormalizedOdds, SharpAPI } from '../src/index'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const fixture = (name: string) =>
@@ -118,6 +118,9 @@ const KNOWN_DRIFT: Record<string, { fixture: string; missing: string[] }> = {
     missing: [
       'eventId', 'homeTeam', 'awayTeam', 'marketType', 'selectionType',
       'team_side', 'market_segment', 'season_type', 'odds', 'eventStartTime', 'isLive', 'status',
+      // Conditional, not drift: exchange rows with a known trade only, and the
+      // captured fixture row is not one. Pinned by the last-trade-print test.
+      'last_trade_american', 'last_trade_decimal', 'last_trade_probability', 'last_trade_at',
     ],
   },
   Sport: { fixture: 'sports.json', missing: ['slug', 'active', 'eventCount'] },
@@ -168,6 +171,56 @@ describe('declared fields vs the wire', () => {
       0,
     )
     const drifted = Object.values(KNOWN_DRIFT).reduce((n, d) => n + d.missing.length, 0)
-    expect({ drifted, total }).toEqual({ drifted: 43, total: 67 })
+    expect({ drifted, total }).toEqual({ drifted: 47, total: 71 })
+  })
+})
+
+// --------------------------------------------------------------------------- //
+// 3. The exchange last trade print (conditional /odds fields)
+// --------------------------------------------------------------------------- //
+
+// The four keys exactly as the API serializes them for a Smarkets trade at
+// 12.2% (the server's own serialization test uses these values). The captured
+// fixture carries none of them, so the row is the fixture row plus the print.
+const LAST_TRADE_PRINT = {
+  last_trade_american: 720,
+  last_trade_decimal: 8.2,
+  last_trade_probability: 0.122,
+  last_trade_at: '2026-11-15T18:42:07Z',
+}
+
+describe('last trade print on /odds rows', () => {
+  it('reads all four fields off a Smarkets row', async () => {
+    const odds = fixture('odds.json')
+    const row = { ...odds.data[0], sportsbook: 'smarkets', ...LAST_TRADE_PRINT }
+    respondWith({ ...odds, data: [row] })
+
+    const res = await new SharpAPI('sk_test').odds.get({ sportsbook: 'smarkets' })
+    const got = res.data[0]
+
+    expect(got.last_trade_american).toBe(720)
+    expect(got.last_trade_decimal).toBe(8.2)
+    expect(got.last_trade_probability).toBe(0.122)
+    expect(got.last_trade_at).toBe('2026-11-15T18:42:07Z')
+    // A compile-time pin too: tsconfig.test.json fails if a key is undeclared.
+    const keys: Array<keyof NormalizedOdds> = [
+      'last_trade_american', 'last_trade_decimal', 'last_trade_probability', 'last_trade_at',
+    ]
+    expect(keys.sort()).toEqual(Object.keys(LAST_TRADE_PRINT).sort())
+  })
+
+  it('a row without a known trade reads undefined for all four', async () => {
+    const odds = fixture('odds.json')
+    expect(Object.keys(odds.data[0]).filter((k) => k.startsWith('last_trade'))).toEqual([])
+    respondWith(odds)
+
+    const got = (await new SharpAPI('sk_test').odds.get()).data[0]
+
+    expect([
+      got.last_trade_american,
+      got.last_trade_decimal,
+      got.last_trade_probability,
+      got.last_trade_at,
+    ]).toEqual([undefined, undefined, undefined, undefined])
   })
 })
