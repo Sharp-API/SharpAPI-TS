@@ -339,6 +339,43 @@ export interface NormalizedOdds extends NestedRefs {
   status: 'upcoming' | 'live' | 'ended'
 }
 
+/** One odds row in a `POST /odds/batch` answer: an odds row plus `market_label`. */
+export interface OddsBatchRow extends NormalizedOdds {
+  /** Display name of the row's market type, e.g. `"Moneyline"`. */
+  market_label?: string
+}
+
+/**
+ * One event in a `POST /odds/batch` answer, with its odds rows.
+ * Wire keys are snake_case (the client returns raw JSON without key transforms).
+ */
+export interface OddsBatchEvent {
+  event_id: string
+  event_name: string
+  sport: string
+  league: string
+  /** ISO 8601 start time. */
+  start_time: string
+  is_live: boolean
+  /** The event's competition. Omitted when the API cannot name a single one. */
+  competition_ref?: EntityRef
+  odds: OddsBatchRow[]
+}
+
+/** The `data` object of a `POST /odds/batch` answer. */
+export interface OddsBatchResult {
+  /** One entry per requested event that has odds, grouped by event. */
+  events: OddsBatchEvent[]
+  /** Requested event ids with no odds in this answer. */
+  missing_events: string[]
+}
+
+/** The full `POST /odds/batch` answer. */
+export interface OddsBatchResponse extends APIResponse<OddsBatchResult> {
+  /** ISO 8601 time of the odds snapshot the answer was read from. */
+  updated_at?: string
+}
+
 /** +EV (Expected Value) opportunity */
 export interface EVOpportunity extends NestedRefs {
   eventId: string
@@ -754,6 +791,20 @@ export interface OddsParams {
   season_type?: SeasonType | (string & {})
   limit?: number
   offset?: number
+}
+
+/** Optional filters for `odds.batch()`, sent in the POST body. */
+export interface OddsBatchParams {
+  /** One sportsbook, e.g. `"draftkings"`. */
+  sportsbook?: string
+  /** One market type, e.g. `"moneyline"`. */
+  market?: string
+  /** Comma-separated contest slices, e.g. `"full_game,1st_half"`. */
+  market_segment?: string
+  /** Keep only events in these competitions. */
+  competition_ids?: string[]
+  /** Include futures and outright rows, which are left out by default. */
+  include_futures?: boolean
 }
 
 export interface EventsParams {
@@ -1593,9 +1644,21 @@ class OddsResource {
     )
   }
 
-  /** Batch get odds for multiple events */
-  async batch(eventIds: string[]): Promise<APIResponse<NormalizedOdds[]>> {
-    return this.http.post('/api/v1/odds/batch', { event_ids: eventIds })
+  /**
+   * Batch get odds for multiple events.
+   *
+   * The answer is grouped by event: `data.events[]`, each with its `odds[]`
+   * rows, and `data.missing_events[]` for requested ids with no odds. Your
+   * tier caps how many event ids one call may carry.
+   */
+  async batch(
+    eventIds: string[],
+    params?: OddsBatchParams,
+  ): Promise<OddsBatchResponse> {
+    return this.http.post('/api/v1/odds/batch', {
+      ...params,
+      event_ids: eventIds,
+    })
   }
 
   /**

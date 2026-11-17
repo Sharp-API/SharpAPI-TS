@@ -1,0 +1,50 @@
+{
+  "data": {
+    "events": [
+      {
+        "event_id": "nba_knicks_raptors_2026-11-17_b3",
+        "event_name": "New York Knicks @ Toronto Raptors",
+        "sport": "basketball",
+        "league": "nba",
+        "start_time": "2026-11-18T00:30:00Z",
+        "is_live": false,
+        "odds": [
+          {
+            "event_uuid": "d4879ff9f0a8efa1",
+            "external_event_id": "35028653",
+            "id": "92268820289995",
+            "line": null,
+            "market_label": "Moneyline",
+            "market_type": "moneyline",
+            "odds_american": -179,
+            "odds_decimal": 1.559,
+            "odds_probability": 0.6416,
+            "selection": "NY Knicks",
+            "selection_type": "away",
+            "sportsbook": "draftkings",
+            "timestamp": "2026-11-17T20:30:51.947344746Z"
+          },
+          {
+            "event_uuid": "d4879ff9f0a8efa1",
+            "external_event_id": "35028653",
+            "id": "90554003715420",
+            "line": null,
+            "market_label": "Moneyline",
+            "market_type": "moneyline",
+            "odds_american": 150,
+            "odds_decimal": 2.5,
+            "odds_probability": 0.4,
+            "selection": "TOR Raptors",
+            "selection_type": "home",
+            "sportsbook": "draftkings",
+            "timestamp": "2026-11-17T20:30:51.947344746Z"
+          }
+        ]
+      }
+    ],
+    "missing_events": [
+      "nonexistent_event_xyz"
+    ]
+  },
+  "updated_at": "2026-11-17T20:31:01.775919582Z"
+}

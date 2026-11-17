@@ -46,7 +46,7 @@ Try the [odds-comparison app](examples/odds-comparison/): compare DraftKings and
 | `api.leagues` | `list(params?)`, `get(id)` | All |
 | `api.sportsbooks` | `list()`, `get(id)` | All |
 | `api.events` | `list(params?)`, `get(id)`, `markets(id)` | All |
-| `api.odds` | `get(params?)`, `best(params?)`, `comparison(params?)`, `batch(ids)` | All |
+| `api.odds` | `get(params?)`, `best(params?)`, `comparison(params?)`, `batch(ids, params?)` | All |
 | `api.ev` | `get(params?)` | Pro+ |
 | `api.arbitrage` | `get(params?)`, `csv(params?)` | Hobby+ |
 | `api.middles` | `get(params?)` | Pro+ |

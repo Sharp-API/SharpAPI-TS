@@ -2,6 +2,25 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
+## Unreleased
+
+### Fixed
+
+- `odds.batch()` is now typed as the grouped answer the API sends:
+  `data.events[]` (`event_id`, `event_name`, `sport`, `league`, `start_time`,
+  `is_live`, optional `competition_ref`, and `odds[]`) plus
+  `data.missing_events[]` for requested ids with no odds. It was typed as a flat
+  odds array, so `res.data.map(...)` compiled and then failed at runtime. New
+  exported types: `OddsBatchResponse`, `OddsBatchResult`, `OddsBatchEvent` and
+  `OddsBatchRow` (an odds row plus `market_label`). Code that read the old type
+  needs to read `res.data.events` instead.
+
+### Added
+
+- `odds.batch(eventIds, params?)` takes optional body filters
+  (`OddsBatchParams`): `sportsbook`, `market`, `market_segment`,
+  `competition_ids` and `include_futures`.
+
 ## 0.5.1 — 2026-11-02
 
 ### Changed
