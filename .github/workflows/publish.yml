@@ -26,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node-version }}
           package-manager-cache: false
@@ -51,7 +51,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
           registry-url: "https://registry.npmjs.org"
@@ -61,7 +61,10 @@ jobs:
       - run: npx tsup
 
       # Trusted publishing requires Node >=22.14 and npm >=11.5.1.
-      - run: npm install -g npm@11
+      # The npm CLI comes from .github/tools/npm: package-lock.json pins one
+      # exact 11.x version with its integrity hash, so this job never resolves
+      # a version range at run time. Change it there on purpose.
+      - run: npm ci --prefix .github/tools/npm --ignore-scripts --no-audit --no-fund
 
       - name: Publish to npm
         # Only publish on an actual release event. workflow_dispatch
@@ -72,4 +75,4 @@ jobs:
         # conflict with package access settings that disallow bypassing 2FA.
         # --provenance adds the SLSA attestation.
         if: github.event_name == 'release'
-        run: npm publish --provenance --access public
+        run: .github/tools/npm/node_modules/.bin/npm publish --provenance --access public
