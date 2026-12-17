@@ -53,7 +53,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "24"
           registry-url: "https://registry.npmjs.org"
           package-manager-cache: false
 
@@ -61,10 +61,27 @@ jobs:
       - run: npx tsup
 
       # Trusted publishing requires Node >=22.14 and npm >=11.5.1.
-      # The npm CLI comes from .github/tools/npm: package-lock.json pins one
-      # exact 11.x version with its integrity hash, so this job never resolves
-      # a version range at run time. Change it there on purpose.
-      - run: npm ci --prefix .github/tools/npm --ignore-scripts --no-audit --no-fund
+      # Node 24 bundles npm 11.x (currently 11.21.3 on Node 24.24.0), so this
+      # job uses the bundled CLI directly without a separate lockfile or
+      # runtime npm install. Fail closed if the runner ever provides an older
+      # npm CLI.
+      - name: Verify bundled npm supports trusted publishing
+        run: |
+          npm_ver="$(npm --version)"
+          echo "Using Node $(node --version) and npm ${npm_ver}"
+          node -e '
+            const raw = (process.argv[1] || "").trim().split("-")[0];
+            const parts = raw.split(".").map(Number);
+            if (parts.length < 3 || parts.some(Number.isNaN)) {
+              console.error("Unparseable npm version: " + process.argv[1]);
+              process.exit(1);
+            }
+            const [maj, min, pat] = parts;
+            if (maj < 11 || (maj === 11 && (min < 5 || (min === 5 && pat < 1)))) {
+              console.error("npm >=11.5.1 required for trusted publishing, got " + raw);
+              process.exit(1);
+            }
+          ' "${npm_ver}"
 
       - name: Publish to npm
         # Only publish on an actual release event. workflow_dispatch
@@ -75,4 +92,4 @@ jobs:
         # conflict with package access settings that disallow bypassing 2FA.
         # --provenance adds the SLSA attestation.
         if: github.event_name == 'release'
-        run: .github/tools/npm/node_modules/.bin/npm publish --provenance --access public
+        run: npm publish --provenance --access public
