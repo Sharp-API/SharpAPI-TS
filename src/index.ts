@@ -294,13 +294,9 @@ export interface OddsValue {
 // Nested reference objects
 // =============================================================================
 //
-// These structured ref objects ship alongside the legacy flat fields on
-// every odds row, opportunity row, and reference-list row. All fields
-// are optional and additive — clients on older API versions simply see
-// `undefined` and behave identically.
-//
-// Wire format uses snake_case (`sport_ref`, `league_ref`, `market_ref`,
-// `sportsbook_ref`).
+// These structured ref objects ship alongside the flat fields on odds rows
+// (`home`, `away`, `sport_ref`, `league_ref`, `market_ref`, `sportsbook_ref`).
+// All fields are optional: a reference the API cannot resolve is left out.
 
 /** Structured team reference attached to `home` / `away`.
  *
@@ -332,17 +328,14 @@ export interface SportRef {
 
 /** Structured reference for league / market / sportsbook objects.
  *
- * Used by `league_ref`, `market_ref`, and `sportsbook_ref` on every
- * odds, opportunity, and reference row. */
+ * Used by `league_ref`, `market_ref`, and `sportsbook_ref` on odds rows. */
 export interface EntityRef {
   id?: string
   label?: string
   numerical_id?: number
 }
 
-/** Optional structured-ref bundle attached to row-shaped responses
- * (odds, EV, arbitrage, middles, low-hold, futures). All fields are
- * additive and present only when the API surfaces them. */
+/** The structured references on an odds row, each present when resolved. */
 export interface NestedRefs {
   home?: TeamRef
   away?: TeamRef
@@ -608,58 +601,193 @@ export interface OddsComparisonRow {
 }
 
 /** +EV (Expected Value) opportunity */
-export interface EVOpportunity extends NestedRefs {
-  eventId: string
-  eventName: string
+export interface EVOpportunity {
+  id: string
+  event_id?: string | null
+  /** Same value as `event_id`. */
+  game_id: string | null
+  /** The sportsbook's own event ID. */
+  external_event_id: string | null
+  event_name: string
   sport: string
   league: string
-  marketType: string
-  selection: string
-  sportsbook: string
-  odds: OddsValue
-  sharpOdds: OddsValue
-  sharpBook: string
-  fairProbability: number
-  evPercentage: number
-  kellyPercent: number
-  /** Raw structured side axis ("home" | "away" | "draw"). Optional; wire key snake_case `team_side`. */
-  team_side?: 'home' | 'away' | 'draw' | 'over' | 'under'
-  /** Canonical contest slice ("full_game" | "1st_half" | ...). Wire key snake_case. */
+  home_team: string | null
+  away_team: string | null
+  /** Scheduled start (ISO 8601). */
+  start_time: string | null
+  is_live: boolean
+  market_type: string
+  /** Contest segment, such as `full_game` or `1st_half`. */
   market_segment?: string
+  market_id?: string | null
   /**
-   * True while this live opp's sharp reference is momentarily suspended: the bet is still
-   * offered but the edge is hidden (never a stale EV%). The opp keeps its stable `id`, so it
-   * updates in-place on resume instead of flickering. Wire key snake_case `is_suspended`.
-   * Optional/additive — may be absent; treat a missing value as not suspended.
+   * A market ID that is the same in every US state. FanDuel rows only: use it
+   * with `selection_id` to build a FanDuel bet-slip link. `null` elsewhere.
+   */
+  external_market_id?: string | null
+  selection: string
+  /** The selection with its line, such as `Over 27.5`. */
+  display_selection?: string
+  /** The sportsbook's own ID of this outcome. */
+  selection_id: string | null
+  /** The side this price is on. */
+  team_side?: 'home' | 'away' | 'draw' | 'over' | 'under'
+  line: number | null
+  /** Whether `line` differs from the sportsbook's own main line. */
+  is_alternate_line?: boolean
+  /** Sportsbook offering this price. */
+  sportsbook: string
+  /** All sportsbooks that offer this +EV selection now. */
+  sportsbooks?: string[]
+  odds_american: number
+  odds_decimal: number
+  /** Implied probability (0 to 1) of the price, vig included. */
+  odds_probability?: number
+  /**
+   * Expected value in percent (`4.2` is 4.2% EV). `null` while `is_suspended`
+   * is `true`, as are `fair_probability`, `no_vig_odds`, `kelly_percent` and
+   * `market_width`.
+   */
+  ev_percentage: number | null
+  /** Fair (no-vig) American odds. */
+  no_vig_odds: number | null
+  /** Fair (no-vig) probability, 0 to 1. */
+  fair_probability: number | null
+  /** The other side's fair probability on a two-way market, `null` elsewhere. */
+  partner_fair_probability?: number | null
+  /** Full Kelly stake in percent of bankroll (`2.1` is 2.1%). */
+  kelly_percent: number | null
+  /** Confidence score, 0 to 100. */
+  confidence: number
+  /**
+   * Quality label, best first: `A`, `B` or `C`. Omitted on suspended rows.
+   */
+  quality_tier?: 'A' | 'B' | 'C'
+  /** Sportsbook whose price the fair odds come from, such as `pinnacle`. */
+  sharp_book: string
+  devig_method: string
+  /** Number of sharp sportsbooks that priced this market. */
+  cross_ref_count?: number
+  /**
+   * How far the sharp sportsbooks' fair probabilities lie apart, in percentage
+   * points. `null` with fewer than two.
+   */
+  cross_ref_dispersion?: number | null
+  /** `true` when only one sharp sportsbook priced a period market. */
+  single_sharp_period?: boolean
+  /** Number of sportsbooks offering this market. */
+  book_count: number
+  /** Spread between the best and worst odds across sportsbooks. */
+  market_width: number | null
+  /** Whether an arbitrage also exists for this market. */
+  arb_available: boolean
+  /** Arbitrage profit in percent, if there is one. */
+  arb_profit: number | null
+  is_player_prop: boolean
+  player_name: string | null
+  /** The player's ID, the same at every sportsbook. `null` when not known. */
+  player_id: string | null
+  stat_category: string | null
+  /** Link to the bet slip at the sportsbook. */
+  deep_link?: string | null
+  /**
+   * Whether the price has been unchanged for more than 60 minutes (30 seconds
+   * when live).
+   */
+  line_unchanged: boolean
+  /** @deprecated Use `line_unchanged`. */
+  possibly_stale: boolean
+  /** Age in seconds of the oldest odds when the EV was calculated. */
+  oldest_odds_age_seconds: number | null
+  /** Warning flags such as `LINE_UNCHANGED`, `[]` when there are none. */
+  warnings: string[]
+  /** Estimated seconds until the sportsbook follows the sharp move. */
+  est_correction_s?: number | null
+  /**
+   * `true` while the sharp price is suspended during a live game: the bet is
+   * still offered, but its edge is not known. The row keeps its `id`. Absent on
+   * every other row.
    */
   is_suspended?: boolean
-  /** Unix seconds when the suspension began; present only when `is_suspended` is true. Wire key snake_case. */
+  /** Unix seconds when the suspension began; only with `is_suspended`. */
   suspended_since?: number
-  detectedAt: string
+  /** ISO 8601 time this bet was first seen as +EV. */
+  first_seen_at?: string
+  /** ISO 8601 time this row was last updated. */
+  detected_at: string
 }
 
 /** Arbitrage opportunity leg */
 export interface ArbitrageLeg {
   sportsbook: string
   selection: string
-  selectionType: string
-  odds: OddsValue
-  stakePercent: number
-  /** Structured book ref (optional, additive). */
-  sportsbook_ref?: EntityRef
+  line?: number | null
+  odds_american: number
+  odds_decimal: number
+  /** Implied probability (0 to 1) of the price, vig included. */
+  odds_probability: number
+  /** Recommended stake in percent of the total. */
+  stake_percent: number
+  /** ID of the odds row behind this leg, as on `odds.get()`. */
+  odds_id?: string
+  /** The sportsbook's own event ID. */
+  external_event_id: string | null
+  /** The sportsbook's own ID of this outcome. */
+  selection_id: string | null
+  /** The sportsbook's own market ID. */
+  market_id: string | null
+  /**
+   * A market ID that is the same in every US state. FanDuel legs only: use it
+   * with `selection_id` to build a FanDuel bet-slip link. Empty elsewhere.
+   */
+  external_market_id?: string
+  /** Link that opens this bet at the sportsbook, `null` when it gives none. */
+  deep_link: string | null
 }
 
 /** Arbitrage opportunity */
-export interface ArbitrageOpportunity extends NestedRefs {
-  eventId: string
-  eventName: string
+export interface ArbitrageOpportunity {
+  id: string
+  event_id: string
+  event_name: string
   sport: string
   league: string
-  marketType: string
-  profitPercent: number
-  impliedTotal: number
+  /** Name of the league. */
+  league_label?: string
+  market_type: string
+  /** Name of the market. */
+  market_label?: string
+  line: number | null
+  is_alternate_line: boolean
+  /** Scheduled start (ISO 8601). */
+  start_time: string | null
+  is_live: boolean
+  /** Guaranteed profit in percent, before costs. */
+  profit_percent: number
+  /** Profit in percent after estimated transaction costs. */
+  estimated_net_profit_percent: number
+  /** Sum of the implied probabilities in percent: below 100 is an arbitrage. */
+  implied_total: number
+  /** Whether a +EV opportunity also exists for this market. */
+  ev_available: boolean
+  ev_percentage: number | null
+  is_player_prop: boolean
+  player_name: string | null
+  stat_category: string | null
   legs: ArbitrageLeg[]
-  detectedAt: string
+  /**
+   * Whether a leg's price has been unchanged for more than 30 seconds (live
+   * games only).
+   */
+  line_unchanged: boolean
+  /** @deprecated Use `line_unchanged`. */
+  possibly_stale: boolean
+  /** Seconds since the oldest leg price last changed. */
+  oldest_odds_age_seconds: number | null
+  /** Warning flags such as `LIVE_GAME`, `[]` when there are none. */
+  warnings: string[]
+  /** ISO 8601 time this row was last updated. */
+  detected_at: string
 }
 
 /**
@@ -698,62 +826,174 @@ export interface GameState {
  */
 export type GameStateMap = Record<string, Record<string, GameState>>
 
+/** One side of a {@link MiddleOpportunity}. */
+export interface MiddleSide {
+  book: string
+  selection: string
+  /**
+   * `over` or `under` on totals and player props, `null` on spreads, where
+   * `selection` names the team.
+   */
+  selection_type: 'over' | 'under' | null
+  line: number
+  odds_american: number
+  odds_decimal: number
+  /** Implied probability (0 to 1) of the price, vig included. */
+  odds_probability: number
+  /** Fair (no-vig) probability of this side. */
+  fair_probability: number
+  /** Recommended stake in percent of the total. */
+  stake_percent: number
+  odds_age_seconds: number | null
+  /** The sportsbook's own event ID. */
+  external_event_id?: string | null
+  /** The sportsbook's own market ID. */
+  market_id?: string | null
+  /** The sportsbook's own ID of this outcome. */
+  selection_id?: string | null
+  /** Link that opens this bet at the sportsbook, `null` when it gives none. */
+  deep_link: string | null
+}
+
+/** Another sportsbook that offers one side of a middle at the same line. */
+export interface MiddleAlternative {
+  book: string
+  /** American odds. */
+  odds: number
+  external_event_id?: string | null
+  market_id?: string | null
+  selection_id?: string | null
+}
+
 /** Middle opportunity */
-export interface MiddleOpportunity extends NestedRefs {
+export interface MiddleOpportunity {
   id: string
   event_id: string
   event_name: string
   sport: string
   league: string
+  /** Name of the league. */
+  league_label?: string
   market_type: string
+  /** Name of the market. */
+  market_label?: string
   home_team: string
   away_team: string
-  side1: {
-    book: string
-    selection: string
-    line: number
-    odds: { american: number; decimal: number; probability: number }
-    stake_percent: number
-  }
-  side2: {
-    book: string
-    selection: string
-    line: number
-    odds: { american: number; decimal: number; probability: number }
-    stake_percent: number
-  }
-  middle_size: number
-  middle_numbers: number[]
-  middle_probability: number
-  expected_value: number
-  quality_score: number
+  /** Scheduled start (ISO 8601). */
+  start_time: string | null
   is_live: boolean
+  side1: MiddleSide
+  side2: MiddleSide
+  /** Other sportsbooks for side 1, best price first. */
+  alt_side1?: MiddleAlternative[]
+  /** Other sportsbooks for side 2, best price first. */
+  alt_side2?: MiddleAlternative[]
+  /** Gap between the two lines. */
+  middle_size: number
+  /** The numbers that fall in the middle. */
+  middle_numbers: number[]
+  /** Probability of landing in the middle. */
+  middle_probability: number
+  /** Expected value in dollars per $100 staked in total. */
+  expected_value: number
+  /** Expected value in percent of the total stake. */
+  roi_percentage: number
+  /** The loss when the middle misses; `0` on a guaranteed profit. */
+  worst_case_loss: number
+  /** Worst result per $100 staked in total. Positive on a guaranteed profit. */
+  worst_case_pnl?: number
+  /** Profit when both bets win. */
+  best_case_profit: number
+  break_even_percent: number
+  /** Whether the middle makes a profit whatever the result. */
+  is_guaranteed_profit: boolean
+  guaranteed_roi: number | null
+  /** Key numbers of the sport inside the middle, such as 3 and 7 in the NFL. */
+  key_numbers: number[]
+  key_number_probability: number
+  /** Overall quality score. */
+  quality_score: number
+  /** Combined implied probability of both sides. */
+  market_overround: number
+  is_player_prop: boolean
+  player_name: string | null
+  stat_category: string | null
+  is_team_total: boolean
+  /** The team whose total this is, on team-total rows; `null` elsewhere. */
+  team_name: string | null
+  odds_age_seconds: number | null
+  warnings: string[]
+  /** ISO 8601 time this row was last updated. */
   detected_at: string
 }
 
-/** Low-hold opportunity (low-vig market). Typed shape so nested refs
- * surface alongside the existing flat fields. */
-export interface LowHoldOpportunity extends NestedRefs {
+/** One side of a {@link LowHoldOpportunity}. */
+export interface LowHoldSide {
+  selection: string
+  /** Sportsbooks with the best odds on this side. */
+  books: string[]
+  line: number | null
+  odds_american: number
+  odds_decimal: number
+  /** Implied probability (0 to 1) of the price, vig included. */
+  odds_probability: number
+  /** Fair (no-vig) probability of this side. */
+  fair_probability: number
+  external_event_id?: string | null
+  market_id?: string | null
+  selection_id?: string | null
+  /** Link that opens this bet at the first sportsbook in `books`. */
+  deep_link: string | null
+  /** The same link for each sportsbook in `books` that gives one. */
+  deep_links: Record<string, string> | null
+}
+
+/** Low-hold opportunity (low-vig market) */
+export interface LowHoldOpportunity {
   id: string
-  event_id?: string
+  event_id: string
   event_name: string
   sport: string
-  league?: string
+  league: string
+  /** Name of the league. */
+  league_label?: string
   market_type: string
+  /** Name of the market. */
+  market_label?: string
+  line: number | null
+  is_alternate_line: boolean
+  home_team: string
+  away_team: string
+  /** Scheduled start (ISO 8601). */
+  start_time: string | null
+  is_live: boolean
+  /** Hold (vig) in percent. Lower is better for bettors. */
   hold_percentage: number
-  is_live?: boolean
+  side1: LowHoldSide
+  side2: LowHoldSide
+  /** Third side of a three-way market, such as a soccer moneyline. */
+  side3: LowHoldSide | null
+  /** All sportsbooks that contribute to this opportunity. */
+  all_books: string[]
+  /** Confidence score, 0 to 100. */
+  confidence: number
+  is_player_prop: boolean
+  player_name: string | null
+  stat_category: string | null
   /** Whether the market is a team total (every market type containing
-   * `team_total`). The API sends it on every row. */
-  is_team_total?: boolean
+   * `team_total`). */
+  is_team_total: boolean
   /** The team whose total this is, on a team-total row; `null` on every other
    * row. Both sides of a team-total row are this team's total: a team-total
    * pair whose team cannot be named is not listed. */
-  team_name?: string | null
+  team_name: string | null
   /** Which of the row's `home_team` / `away_team` is `team_name`. Only on a
    * team-total row whose team matched one of the event's teams. */
   team_side?: 'home' | 'away'
-  detected_at?: string
-  [key: string]: unknown
+  odds_age_seconds: number
+  possibly_stale: boolean
+  /** ISO 8601 time this row was last updated. */
+  detected_at: string
 }
 
 /** One of a sport's main markets, see {@link Sport}. */
@@ -2551,8 +2791,8 @@ class MiddlesResource {
  * const arbs = await api.arbitrage.get({ live: true })
  * const { data: state } = await api.gamestate.get()
  * for (const arb of arbs.data) {
- *   const gs = state[arb.sport]?.[arb.eventId]
- *   console.log(arb.eventName, gs?.game_period, gs?.game_clock)
+ *   const gs = state[arb.sport]?.[arb.event_id]
+ *   console.log(arb.event_name, gs?.game_period, gs?.game_clock)
  * }
  * ```
  */

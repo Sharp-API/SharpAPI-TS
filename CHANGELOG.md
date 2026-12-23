@@ -6,10 +6,10 @@ All notable changes to `@sharp-api/client` are documented here.
 
 ### Fixed
 
-- The types of odds, events, sports, leagues, markets and account answers now name the fields the API sends. The
-  client has always returned rows exactly as they arrive, in snake_case, but these types named other fields, so
-  `row.homeTeam` compiled and read `undefined`. TypeScript now reports those reads. **Breaking** for code that does not
-  compile any more; at runtime the client returns the same objects as before.
+- The types of all REST answers now name the fields the API sends. The client has always returned rows exactly as they
+  arrive, in snake_case, but most types named other fields, so `row.homeTeam` compiled and read `undefined`. TypeScript
+  now reports those reads. **Breaking** for code that does not compile any more; at runtime the client returns the same
+  objects as before.
 
   | Type | Before | Now |
   | --- | --- | --- |
@@ -17,6 +17,11 @@ All notable changes to `@sharp-api/client` are documented here.
   | `NormalizedOdds` | `odds.american`, `odds.decimal`, `odds.probability` | `odds_american`, `odds_decimal`, `odds_probability` |
   | `NormalizedOdds` | `status` | `is_live` and `is_active` |
   | `Event` | `homeTeam`, `awayTeam`, `startTime`, `isLive` | `home_team`, `away_team`, `start_time`, `is_live` |
+  | `EVOpportunity` | `eventId`, `eventName`, `marketType`, `sharpBook`, `fairProbability`, `evPercentage`, `kellyPercent`, `detectedAt` | the same names in snake_case, such as `ev_percentage` |
+  | `EVOpportunity` | `odds`, `sharpOdds` | `odds_american` and `odds_decimal`, `no_vig_odds` |
+  | `ArbitrageOpportunity` | `eventId`, `eventName`, `marketType`, `profitPercent`, `impliedTotal`, `detectedAt` | the same names in snake_case, such as `profit_percent` |
+  | `ArbitrageLeg` | `odds`, `stakePercent`, `selectionType` | `odds_american` and `odds_decimal`, `stake_percent`; there is no selection type on a leg |
+  | `MiddleOpportunity` | `side1.odds.american` and the like | `side1.odds_american` and the like |
   | `Sport` | `slug`, `eventCount` | `id`, `event_count` |
   | `League` | `name`, `slug`, `sportId`, `country` | `display_name`, `id`, `sport`, `region` |
   | `AccountInfo` | `key.id`, `key.tier` | `key_id`, `tier` |
@@ -44,6 +49,10 @@ All notable changes to `@sharp-api/client` are documented here.
   `odds`, next to `captured_at`, `capture_trigger` and `is_final`. The type said it was the list of prices.
 - **Breaking:** `sportsbook` and `market` in `OddsBatchFilters` take one value. The API refuses a list there.
 - **Breaking:** fields the API can leave out are optional, such as `is_active` on odds rows and `start_time` on events.
+- **Breaking:** `ev_percentage`, `fair_probability`, `no_vig_odds`, `kelly_percent` and `market_width` on +EV rows can
+  be `null`: the edge is not known while the sharp price is suspended (`is_suspended`).
+- **Breaking:** `LowHoldOpportunity` lists its fields and no longer accepts any other name. `home`, `away` and the
+  `*_ref` objects are on odds rows only, so the opportunity types do not name them any more.
 - `EventStatus` has one more value, `postponed`.
 
 ### Added
@@ -51,7 +60,8 @@ All notable changes to `@sharp-api/client` are documented here.
 - `pagination` on `APIResponse`, and `cursor` on `OddsParams`, `EventsParams` and `EVParams`, to read a list page by
   page: see "Paging" in the README. `EVParams` and `ArbitrageParams` also have `live` and `offset`.
 - `meta.books` and `meta.store` on `APIResponse`: which sportsbooks a page of odds covers, and why a page is empty.
-- Every other documented field of these answers, such as `price_updated_at`, `deep_link` and `max_bet` on odds rows.
+- Every other documented field of these answers, such as `price_updated_at`, `deep_link` and `max_bet` on odds rows, or
+  `deep_link`, `line_unchanged` and `warnings` on opportunities.
 - `odds_probability` on `OddsValue`. `probability` has the same value and is deprecated.
 - Closing prices have their fair price and probabilities: `no_vig_probability`, `fair_close_decimal` and
   `closing_probability`.
