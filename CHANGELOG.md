@@ -66,7 +66,7 @@ All notable changes to `@sharp-api/client` are documented here.
 ### Added
 
 - `pagination` on `APIResponse`, and `cursor` on `OddsParams`, `EventsParams` and `EVParams`, to read a list page by
-  page: see "Paging" in the README. `EVParams` and `ArbitrageParams` also have `live` and `offset`.
+  page: see "Pagination" in the README. `EVParams` and `ArbitrageParams` also have `live` and `offset`.
 - `meta.books` and `meta.store` on `APIResponse`: which sportsbooks a page of odds covers, and why a page is empty.
 - Every other documented field of these answers, such as `price_updated_at`, `deep_link` and `max_bet` on odds rows, or
   `deep_link`, `line_unchanged` and `warnings` on opportunities.

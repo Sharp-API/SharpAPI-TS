@@ -102,7 +102,7 @@ export interface OddsBatchResponse {
   updated_at?: string
 }
 
-/** Paging of a list answer: `pagination` on {@link APIResponse}. */
+/** Pagination of a list answer: `pagination` on {@link APIResponse}. */
 export interface Pagination {
   limit: number
   offset: number

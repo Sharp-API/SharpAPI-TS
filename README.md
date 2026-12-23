@@ -70,7 +70,7 @@ Try the [odds-comparison app](examples/odds-comparison/): compare DraftKings and
 
 `odds.best()` needs at least one of `sport`, `league` or `event`.
 
-## Paging
+## Pagination
 
 Lists come in pages of 50 rows, or up to 200 with `limit`. To read a whole list,
 pass `pagination.next_cursor` back as `cursor` until there is none:
