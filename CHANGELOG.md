@@ -2,7 +2,7 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
-## Unreleased
+## 0.7.0 — 2026-12-23
 
 ### Fixed
 
