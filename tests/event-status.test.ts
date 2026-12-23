@@ -1,8 +1,8 @@
 // Event lifecycle values, pinned against what the API sends.
 //
-// The API serves four event states: `upcoming` and `live` on the list,
-// `final` for a completed event, and `unconfirmed` (by-id only) for a game the
-// live feed dropped before an end-of-game frame. `Event.status` used to declare
+// The API serves five event states: `upcoming`, `live` and `postponed` on the
+// list, `final` for a completed event, and `unconfirmed` (by-id only) for a game
+// the live feed dropped before an end-of-game frame. `Event.status` used to declare
 // `upcoming | live | ended`: `ended` is never sent, and a consumer switching
 // on the declared values had no branch for the two the API does send.
 //
@@ -48,26 +48,26 @@ const UNCONFIRMED = {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Event.status', () => {
-  it('declares exactly the four states the API sends', () => {
-    const m = /export type EventStatus =([^\n]+)/.exec(SOURCE)
+  it('declares exactly the five states the API sends', () => {
+    const m = /export type EventStatus =((?:\s*\| '[a-z_]+')+)/.exec(SOURCE)
     expect(m).not.toBeNull()
     const declared = [...(m?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort()
-    expect(declared).toEqual(['final', 'live', 'unconfirmed', 'upcoming'])
+    expect(declared).toEqual(['final', 'live', 'postponed', 'unconfirmed', 'upcoming'])
   })
 
-  it('Event declares last_seen and types status as EventStatus', () => {
-    const m = /export interface Event\b[^{]*\{([\s\S]*?)\n\}/.exec(SOURCE)
+  it('EventDetail declares last_seen and types status as EventStatus', () => {
+    const m = /export interface EventDetail\b[^{]*\{([\s\S]*?)\n\}/.exec(SOURCE)
     expect(m).not.toBeNull()
     const body = (m?.[1] ?? '').replace(/\/\*\*[\s\S]*?\*\//g, '')
     expect(body).toMatch(/^\s*status: EventStatus$/m)
     expect(body).toMatch(/^\s*last_seen\?: EventLastSeen$/m)
   })
 
-  it('compiles against the four states and refuses `ended`', () => {
-    const states: EventStatus[] = ['upcoming', 'live', 'final', 'unconfirmed']
+  it('compiles against the five states and refuses `ended`', () => {
+    const states: EventStatus[] = ['upcoming', 'live', 'postponed', 'final', 'unconfirmed']
     // @ts-expect-error — the API never sends `ended`.
     const ended: EventStatus = 'ended'
-    expect(states).toHaveLength(4)
+    expect(states).toHaveLength(5)
     expect(ended).toBe('ended')
   })
 

@@ -38,7 +38,7 @@ export function compareOdds(odds, now = Date.now()) {
       odd.is_live !== false ||
       odd.is_active === false ||
       ['live', 'ended'].includes(odd.status) ||
-      !(Date.parse(odd.event_start_time) > now) ||
+      !(Date.parse(odd.start_time) > now) ||
       !Number.isFinite(Date.parse(odd.timestamp)) ||
       !Number.isFinite(odd.odds_decimal) ||
       odd.odds_decimal <= 1 ||
@@ -53,7 +53,7 @@ export function compareOdds(odds, now = Date.now()) {
         home: odd.home_team,
         away: odd.away_team,
         league: odd.league,
-        startTime: odd.event_start_time,
+        startTime: odd.start_time,
         selections: new Map(),
       })
     const event = events.get(id)

@@ -1,13 +1,13 @@
 // Model <-> wire contract for the TypeScript SDK.
 //
 // TypeScript types are erased at runtime, so a wrong interface does not throw —
-// it silently hands back `undefined`. `recorded-rows.test.ts` holds the odds types
-// to recorded rows. The other row types are not there yet: some of their fields are
-// still camelCase, the wire is snake_case, and `request()` returns the parsed body
-// by raw cast with no key transform. This suite covers:
+// it silently hands back `undefined`. `recorded-rows.test.ts` holds the types to
+// recorded rows. The opportunity types are not there yet: their fields are still
+// camelCase, the wire is snake_case, and `request()` returns the parsed body by
+// raw cast with no key transform. This suite covers:
 //
 //   1. the empty-list runtime bug — `"data": null` on an empty list
-//   2. a regression check that keeps the remaining mismatches from growing
+//   2. a regression check that keeps those last mismatches from growing
 //
 // Fixtures are real responses captured from the deployed API. Refresh them when
 // the wire changes on purpose; a failure here means the wire moved.
@@ -110,16 +110,6 @@ const wireKeys = (name: string): Set<string> => {
 // regression baseline: adding a mismatch or correcting a field fails this check.
 // Remove corrected entries so the baseline shrinks as interfaces are fixed.
 const KNOWN_DRIFT: Record<string, { fixture: string; missing: string[] }> = {
-  Sport: { fixture: 'sports.json', missing: ['slug', 'active', 'eventCount'] },
-  League: {
-    fixture: 'leagues.json',
-    missing: ['name', 'slug', 'sportId', 'country', 'active'],
-  },
-  Sportsbook: {
-    fixture: 'sportsbooks.json',
-    // Deprecated: never sent. Kept so code that reads them still compiles.
-    missing: ['name', 'slug', 'active', 'features'],
-  },
   EVOpportunity: {
     fixture: 'ev.json',
     missing: [
@@ -141,7 +131,7 @@ const KNOWN_DRIFT: Record<string, { fixture: string; missing: string[] }> = {
 describe('declared fields vs the wire', () => {
   it('the extractor works — a known interface yields known fields', () => {
     expect(declaredFields('Sport')).toContain('id')
-    expect(declaredFields('Sport')).toContain('slug')
+    expect(declaredFields('Sport')).toContain('event_count')
     // The \b guard: Sport must not be measured as SportRef.
     expect(declaredFields('Sport')).not.toEqual(declaredFields('SportRef'))
   })
@@ -161,7 +151,7 @@ describe('declared fields vs the wire', () => {
       0,
     )
     const drifted = Object.values(KNOWN_DRIFT).reduce((n, d) => n + d.missing.length, 0)
-    expect({ drifted, total }).toEqual({ drifted: 31, total: 77 })
+    expect({ drifted, total }).toEqual({ drifted: 19, total: 39 })
   })
 })
 

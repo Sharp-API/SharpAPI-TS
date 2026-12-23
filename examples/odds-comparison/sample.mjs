@@ -48,7 +48,7 @@ export function sampleOdds(league, now = Date.now()) {
             odds_decimal: Number(decimal.toFixed(2)),
             is_live: false,
             is_active: true,
-            event_start_time: new Date(now + (i + 2) * 3600000).toISOString(),
+            start_time: new Date(now + (i + 2) * 3600000).toISOString(),
             timestamp: new Date(now - 60000 - k * 1000).toISOString(),
           },
         ]

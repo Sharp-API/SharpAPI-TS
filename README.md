@@ -62,7 +62,7 @@ Try the [odds-comparison app](examples/odds-comparison/): compare DraftKings and
 | `api.odds` | `get(params?)`, `best({ league })`, `comparison({ event })`, `batch(ids)` | All |
 | `api.odds` | `closing(eventId, options?)` | Pro+ |
 | `api.ev` | `get(params?)` | Pro+ |
-| `api.arbitrage` | `get(params?)`, `csv(params?)` | Hobby+ |
+| `api.arbitrage` | `get(params?)` | Hobby+ |
 | `api.middles` | `get(params?)` | Pro+ |
 | `api.gamestate` | `get(sport?)` | Game State add-on |
 | `api.account` | `me()`, `usage()` | All |

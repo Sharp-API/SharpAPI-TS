@@ -18,7 +18,7 @@ const odd = (overrides = {}) => ({
   selection: 'Home',
   odds_decimal: 2.1,
   odds_american: 110,
-  event_start_time: '2026-09-08T20:00:00Z',
+  start_time: '2026-09-08T20:00:00Z',
   timestamp: '2026-09-08T11:59:00Z',
   is_live: false,
   ...overrides,
@@ -50,7 +50,8 @@ test('does not compare periods, three-way markets, suspended, live, started or m
     { market_segment: '1st_half' },
     { is_active: false },
     { is_live: true },
-    { event_start_time: '2026-09-08T11:00:00Z' },
+    { start_time: '2026-09-08T11:00:00Z' },
+    { start_time: undefined },
     { odds_decimal: 0 },
     { event_uuid: '' },
     { timestamp: 'invalid' },
@@ -102,11 +103,46 @@ test('sample mode needs no API and remains explicit', () =>
     assert.ok(body.events.length > 0)
     assert.equal(response.headers.get('cache-control'), 'no-store')
   }))
+const noEvents = { list: async () => ({ data: [] }) }
+test('takes the start time from the event, not from the odds row', async () => {
+  const start_time = new Date(Date.now() + 3600000).toISOString()
+  const asked = []
+  await withServer(
+    {
+      client: {
+        events: {
+          list: async (params) => {
+            asked.push(params)
+            return { data: [{ id: 'e1', uuid: 'event-1', start_time }] }
+          },
+        },
+        odds: {
+          // As the API sends rows: without a start time.
+          get: async ({ sportsbook }) => ({
+            data: [
+              odd({ sportsbook, start_time: undefined }),
+              odd({ sportsbook, event_uuid: 'other', start_time: undefined }),
+            ],
+          }),
+        },
+      },
+    },
+    async (url) => {
+      const { events } = await (await fetch(`${url}/api/odds?league=mlb`)).json()
+      assert.deepEqual(
+        events.map((event) => [event.id, event.startTime]),
+        [['mlb:event-1', start_time]],
+      )
+      assert.deepEqual(asked, [{ league: 'mlb', live: false, limit: 200 }])
+    },
+  )
+})
 test('bounds queries to free-tier books and caches/coalesces refreshes', async () => {
   const calls = []
   await withServer(
     {
       client: {
+        events: noEvents,
         odds: {
           get: async (params) => {
             calls.push(params)
@@ -173,6 +209,7 @@ test('sanitizes upstream failures and never substitutes sample data', () =>
   withServer(
     {
       client: {
+        events: noEvents,
         odds: {
           get: async () => {
             throw Object.assign(new Error('secret-key-value'), { status: 401 })
@@ -204,6 +241,7 @@ test('backs off on failures without leaking keys or calling repeatedly', async (
   await withServer(
     {
       client: {
+        events: noEvents,
         odds: {
           get: async () => {
             calls++
