@@ -79,14 +79,14 @@ pass `pagination.next_cursor` back as `cursor` until there is none:
 let cursor: string | undefined
 
 do {
-  const { data, pagination } = await api.odds.get({ league: 'nba', limit: 200, cursor })
+  const { data, pagination } = await api.odds.get({ league: 'nba', market: 'moneyline', limit: 200, cursor })
   for (const row of data) console.log(row.id, row.odds_american)
   cursor = pagination?.next_cursor ?? undefined
 } while (cursor)
 ```
 
-`odds.get()`, `events.list()` and `ev.get()` have a cursor. On the other lists,
-pass `pagination.next_offset` as `offset`.
+`odds.get()`, `events.list()` and `ev.get()` (in its default order) have a cursor.
+On the other lists, pass `pagination.next_offset` as `offset`.
 
 ## SSE Streaming
 
