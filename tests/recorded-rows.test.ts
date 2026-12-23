@@ -1,0 +1,58 @@
+// The SDK's types against rows recorded from the live API.
+//
+// `fixtures/recorded.ts` holds those rows as typed values, so
+// `tsc -p tsconfig.test.json` already fails when a type and the API disagree.
+// The compiler cannot see one case: an optional field whose name the API never
+// sends. It reads `undefined` on every row, without an error. This file covers it.
+
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { describe, expect, it } from 'vitest'
+
+import * as recorded from './fixtures/recorded'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const SOURCE = readFileSync(join(HERE, '..', 'src', 'index.ts'), 'utf8')
+
+/** Field names an interface declares itself, without the inherited ones. */
+function declaredFields(name: string): string[] {
+  const body = new RegExp(`export interface ${name}\\b[^{]*\\{\\n([\\s\\S]*?)\\n\\}`).exec(SOURCE)
+  if (!body) throw new Error(`interface ${name} not found`)
+  const code = body[1].replace(/\/\*\*[\s\S]*?\*\//g, '')
+  return [...code.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1])
+}
+
+const closingOdds = Object.values(recorded.closing.books).flatMap((book) => book.odds)
+
+type Shape = [title: string, interfaces: string[], rows: object[], notRecorded: string[]]
+const SHAPES: Shape[] = [
+  // The last list: fields the API reference describes, but none of these rows has.
+  [
+    'odds.get()', ['NestedRefs', 'NormalizedOdds'], recorded.odds,
+    ['home_pitcher', 'away_pitcher', 'market_label', 'polymarket_resolution', 'season_type'],
+  ],
+  ['odds.best()', ['BestOdds'], recorded.best, []],
+  ['odds.comparison()', ['OddsComparisonRow'], recorded.comparison, ['player_name']],
+  ['odds.batch()', ['OddsBatchEvent'], recorded.batchEvents, ['competition_ref']],
+  ['odds.closing()', ['ClosingSnapshot'], [recorded.closing], ['continuity']],
+  ['a sportsbook in odds.closing()', ['ClosingBook'], Object.values(recorded.closing.books), []],
+  ['a price in odds.closing()', ['ClosingOdd'], closingOdds, ['player_name', 'stat_category']],
+  ['pagination', ['Pagination'], recorded.pages, ['warning']],
+]
+
+describe('declared fields against recorded rows', () => {
+  it.each(SHAPES)('%s: every declared field is one the API sends', (_, interfaces, rows, notRecorded) => {
+    expect(rows.length).toBeGreaterThan(0)
+    const sent = new Set(rows.flatMap((row) => Object.keys(row)))
+    const declared = interfaces.flatMap(declaredFields)
+    expect(declared.filter((field) => !sent.has(field)).sort()).toEqual([...notRecorded].sort())
+  })
+
+  it('no field of any row type is camelCase', () => {
+    const names = SHAPES.flatMap(([, interfaces]) => interfaces.flatMap(declaredFields))
+    expect(names.length).toBeGreaterThan(80)
+    expect(names.filter((name) => /[A-Z]/.test(name))).toEqual([])
+  })
+})

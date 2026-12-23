@@ -2,6 +2,56 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
+## Unreleased
+
+### Fixed
+
+- The types of odds answers now name the fields the API sends. The client has always returned rows exactly as they
+  arrive, in snake_case, but the types named other fields, so `row.homeTeam` compiled and read `undefined`. TypeScript
+  now reports those reads. **Breaking** for code that does not compile any more; at runtime the client returns the same
+  objects as before.
+
+  | Type | Before | Now |
+  | --- | --- | --- |
+  | `NormalizedOdds` | `eventId`, `homeTeam`, `awayTeam`, `marketType`, `selectionType`, `eventStartTime`, `isLive` | the same names in snake_case, such as `event_id` and `home_team` |
+  | `NormalizedOdds` | `odds.american`, `odds.decimal`, `odds.probability` | `odds_american`, `odds_decimal`, `odds_probability` |
+  | `NormalizedOdds` | `status` | `is_live` and `is_active` |
+  | `APIResponse` | `meta.pagination`, `meta.count`, `meta.total`, `meta.updated` | `pagination`, `pagination.count`, `pagination.total`, `updated_at` |
+
+- `main: true` returns only main lines. It was sent as `main`, which the API refuses on `odds.get()` and ignores on
+  `odds.best()`. It is now sent as `is_main_line`.
+
+### Changed
+
+- **Breaking:** two calls have new return types, which describe what the API answers: `odds.best()` returns
+  `BestOdds[]` and `odds.comparison()` `OddsComparisonRow[]`.
+- **Breaking:** `odds.comparison()` requires `event`, one event ID, and `odds.best()` at least one of `sport`, `league`
+  or `event`. The API refuses a call without them.
+- **Breaking:** `books` on `ClosingSnapshot` holds one object per sportsbook, as the API sends it: the prices are in its
+  `odds`, next to `captured_at`, `capture_trigger` and `is_final`. The type said it was the list of prices.
+- **Breaking:** `sportsbook` and `market` in `OddsBatchFilters` take one value. The API refuses a list there.
+- **Breaking:** fields the API can leave out are optional, such as `is_active` on odds rows.
+
+### Added
+
+- `pagination` on `APIResponse`, and `cursor` on `OddsParams`, `EventsParams` and `EVParams`, to read a list page by
+  page: see "Paging" in the README. `EVParams` and `ArbitrageParams` also have `live` and `offset`.
+- `meta.books` and `meta.store` on `APIResponse`: which sportsbooks a page of odds covers, and why a page is empty.
+- Every other documented field of these answers, such as `price_updated_at`, `deep_link` and `max_bet` on odds rows.
+- `odds_probability` on `OddsValue`. `probability` has the same value and is deprecated.
+- Closing prices have their fair price and probabilities: `no_vig_probability`, `fair_close_decimal` and
+  `closing_probability`.
+
+### Deprecated
+
+- `event_start_time` on `NormalizedOdds`. The API removes it on January 20, 2027. Use `start_time` from `events.list()`
+  or `odds.batch()`.
+
+### Removed
+
+- **Breaking:** `missing_events` on `OddsBatchResponse`. The API does not send it: an ID without odds, or one it does
+  not know, is left out of `events`.
+
 ## 0.6.0 — 2026-11-24
 
 ### Added
