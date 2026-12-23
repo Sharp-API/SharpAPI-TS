@@ -75,8 +75,10 @@ const DEFAULT_CONFIG = {
 
 /** Optional body filters for `odds.batch()` */
 export interface OddsBatchFilters {
-  sportsbook?: string | string[]
-  market?: string | string[]
+  /** One sportsbook ID. The API does not take a list here. */
+  sportsbook?: string
+  /** One market ID. The API does not take a list here. */
+  market?: string
   market_segment?: string
   competition_ids?: string[]
   include_futures?: boolean
@@ -91,26 +93,68 @@ export interface OddsBatchEvent {
   start_time: string
   is_live: boolean
   competition_ref?: unknown
-  odds: Array<NormalizedOdds & { market_label?: string }>
+  odds: NormalizedOdds[]
 }
 
 export interface OddsBatchResponse {
-  data: { events: OddsBatchEvent[]; missing_events: string[] }
+  /** An event without odds, or an ID the API does not know, is left out. */
+  data: { events: OddsBatchEvent[] }
   updated_at?: string
+}
+
+/** Paging of a list answer: `pagination` on {@link APIResponse}. */
+export interface Pagination {
+  limit: number
+  offset: number
+  /** Rows on this page. */
+  count?: number
+  /** Rows in the whole result. Not every endpoint sends it: `/odds` does not. */
+  total?: number
+  /** Whether there is a next page. */
+  has_more: boolean
+  /** `offset` of the next page, `null` on the last page. */
+  next_offset: number | null
+  /** Pass it as `cursor` to get the next page. Not every endpoint sends one. */
+  next_cursor?: string | null
+  /** Set when the API adjusted the request, for example a `limit` above 200. */
+  warning?: string
+}
+
+/** Why an odds or events page is empty: `meta.store` on {@link APIResponse}. */
+export interface StoreReadiness {
+  ready: boolean
+  /**
+   * `no_match`: nothing matches your filters now. Any other value: the data is
+   * not loaded completely, try again.
+   */
+  reason: 'no_match' | 'warming' | 'store_empty' | (string & {})
+  /** When you asked for one event that has ended: `final` or `gone`. */
+  event_status?: 'final' | 'gone' | (string & {})
+  /** ISO 8601 end of that event, with `event_status: 'final'`. */
+  completed_at?: string
+  [key: string]: unknown
 }
 
 /** Standard API response wrapper */
 export interface APIResponse<T> {
   data: T
+  /** On every list that has pages. */
+  pagination?: Pagination
+  /** Server time of the answer (RFC 3339). */
+  updated_at?: string
   meta?: {
-    count?: number
-    total?: number
-    pagination?: {
-      limit: number
-      offset: number
-      has_more: boolean
+    /** On `/odds`, when the request covers two or more sportsbooks. */
+    books?: {
+      /** The sportsbooks the request covers. */
+      in_scope: string[]
+      /** Rows per sportsbook on this page. */
+      in_page: Record<string, number>
+      reason?: string
+      selected?: string[]
     }
-    updated?: string
+    /** On an empty page of `/odds` or `/events`: why it is empty. */
+    store?: StoreReadiness
+    [key: string]: unknown
   }
 }
 
@@ -236,10 +280,13 @@ export interface APIError {
   }
 }
 
-/** Odds value in multiple formats */
+/** A price in several formats, as on `odds.best()` rows. */
 export interface OddsValue {
   american: number
   decimal: number
+  /** Implied probability (0 to 1). */
+  odds_probability: number
+  /** @deprecated Same value as `odds_probability`. */
   probability: number
 }
 
@@ -308,18 +355,63 @@ export interface NestedRefs {
 /** Season phase as reported by the API. */
 export type SeasonType = 'Preseason' | 'Regular Season'
 
-/** Normalized odds from any sportsbook */
+/**
+ * One sportsbook's price on one outcome, as `odds.get()` returns it.
+ *
+ * Field names are the API's own (snake_case): the client hands rows over
+ * exactly as they arrive.
+ */
 export interface NormalizedOdds extends NestedRefs {
   id: string
   sportsbook: string
-  eventId: string
+  event_id: string
+  /** The event's stable UUID, the same on every endpoint. */
+  event_uuid?: string
+  /** The sportsbook's own event ID, when distinct from `event_id`. */
+  external_event_id?: string
   sport: string
   league: string
-  homeTeam: string
-  awayTeam: string
-  marketType: string
+  /**
+   * Home team as this sportsbook lists it. Sportsbooks can disagree about home
+   * and away, above all at neutral sites, so compare teams across sportsbooks
+   * by ID (`home.id`, `away.id`).
+   */
+  home_team: string
+  away_team: string
+  /**
+   * Slug of the team this row's price is on, e.g. `philadelphia_76ers`. Only on
+   * single-team rows (moneyline, spread and team totals).
+   */
+  team_id?: string
+  market_type: string
+  /** Contest segment, such as `full_game` or `1st_half`. */
+  market_segment?: string
+  /** Name of the market, such as `Moneyline`. On `odds.batch()` rows only. */
+  market_label?: string
+  /**
+   * The sportsbook's own market name. Only on catch-all market types such as
+   * `game_prop`, `player_prop` and `binary`.
+   */
+  market_name?: string
+  /** The sportsbook's own market ID. */
+  market_id?: string
+  /**
+   * A market ID that is the same in every US state. FanDuel rows only: use it
+   * with `selection_id` to build a FanDuel bet-slip link.
+   */
+  external_market_id?: string
+  /**
+   * The outcome this price is on: a team name on moneyline and spread markets,
+   * `Over` or `Under` on totals. On player props it is the side, and
+   * `player_name` has the player.
+   */
   selection: string
-  selectionType:
+  /**
+   * The side of the outcome in one standard form, such as `home`, `over` or
+   * `yes`. Combined markets join two values, such as `home_over`. Do not reject
+   * a value you do not know.
+   */
+  selection_type:
     | 'home'
     | 'away'
     | 'over'
@@ -329,47 +421,88 @@ export interface NormalizedOdds extends NestedRefs {
     | 'away_draw'
     | 'home_away'
     | (string & {})
+  /** The sportsbook's own ID of this outcome. */
+  selection_id?: string
+  /** The side this price is on when `selection_type` is a combined value. */
+  team_side?: 'home' | 'away' | 'draw'
+  odds_american: number
+  odds_decimal: number
+  /** Implied probability (0 to 1) of the price. */
+  odds_probability: number
+  /** Point spread or total; `null` on markets without a line. */
+  line?: number | null
+  /** Whether `line` is this sportsbook's own main line. */
+  is_main_line?: boolean
+  /** Whether `line` differs from this sportsbook's own main line. */
+  is_alternate_line?: boolean
   /**
-   * Raw structured side axis ("home" | "away" | "draw") decomposed out of the
-   * compound selectionType vocabulary. Optional + additive — absent
-   * when the source does not provide it. Wire key is snake_case `team_side` (the
-   * client returns raw JSON without key transforms). Prefer over parsing
-   * compound selectionType prefixes like "home_over".
+   * Identifies the rows that are the sides of one price: they share it within
+   * one event, sportsbook, `market_type` and `market_segment`.
    */
-  team_side?: 'home' | 'away' | 'draw' | 'over' | 'under'
-  /** Canonical contest slice ("full_game" | "1st_half" | ...). Wire key snake_case. */
-  market_segment?: string
-  odds: OddsValue
-  line?: number
-  eventStartTime: string
+  grouping_key?: string
   /**
-   * ISO 8601 — when SharpAPI last refreshed this odd through its pipeline
-   * (advances every ingest cycle). A feed-freshness / delivery signal,
-   * rather than a price-last-changed time.
+   * @deprecated The API removes this field on January 20, 2027. Use
+   * `start_time` from `events.list()` or `odds.batch()`.
    */
-  timestamp: string
-  isLive: boolean
+  event_start_time: string
+  is_live: boolean
+  /**
+   * Whether the market is open for betting. `false` when it is suspended or
+   * closed and the price is frozen. Read a missing value as `true`.
+   */
+  is_active?: boolean
+  /** `true` when a pre-game price was not updated before the start. */
+  is_stale_pregame_price?: boolean
   /**
    * Season phase. Omitted by the API when unknown (a league without a
    * calendar, a date outside it, or no start time); absent never means regular
-   * season. Wire key is snake_case `season_type`.
+   * season.
    */
   season_type?: SeasonType
   /**
-   * `true` (default) = market open and bettable; `false` = market
-   * suspended/closed with the price frozen.
-   * Absent on the wire is treated as `true`. Wire key is snake_case
-   * `is_active` (the client returns raw JSON without key transforms).
+   * ISO 8601 time SharpAPI last refreshed this row. It moves on every refresh,
+   * also when the price did not change: see `price_updated_at` for that.
    */
-  is_active: boolean
-  status: 'upcoming' | 'live' | 'ended'
+  timestamp: string
+  /** ISO 8601 time this row's price was last updated. */
+  price_updated_at?: string
+  /** Link that opens the event or bet slip at the sportsbook. */
+  deep_link?: string
+  /** `true` on any market about one named player. */
+  is_player_prop?: boolean
+  /** Player name (player prop markets only). */
+  player_name?: string | null
+  /** Stat category (player prop markets only). */
+  stat_category?: string | null
+  /** MLB only: starting pitcher, when the sportsbook publishes one. */
+  home_pitcher?: string
+  /** MLB only: starting pitcher, when the sportsbook publishes one. */
+  away_pitcher?: string
+  /**
+   * The largest bet you can place on this row: a sportsbook's maximum bet in
+   * USD, or on an exchange the money waiting at the best price, in
+   * `size_currency`. Omitted when no size is published, which does not mean
+   * zero.
+   */
+  max_bet?: number
+  /** Currency (ISO 4217) of `max_bet`, `best_bid_liquidity` and `total_liquidity` on exchange rows. */
+  size_currency?: string
+  /** Exchanges only: money waiting at the published price, in `size_currency`. */
+  best_bid_liquidity?: number
+  /** Exchanges only: money waiting in the whole order book, in `size_currency`. */
+  total_liquidity?: number
+  /** Exchanges only: matched volume on this selection. */
+  volume?: number
+  /** Exchanges only: matched volume of the last 24 hours. */
+  volume_24h?: number
+  /** Exchanges only: outstanding open interest. */
+  open_interest?: number
   /**
    * Exchange last trade print: the price this selection last traded at on the
    * exchange, in American format. Exchanges only (Smarkets). The API sends all
    * four `last_trade_*` fields or none of them; absent means no known trade.
    * Most rows carry none, and a print can be hours or days old on a thinly
-   * traded market: read `last_trade_at` before using the price. Wire keys are
-   * snake_case (the client returns raw JSON without key transforms).
+   * traded market: read `last_trade_at` before using the price.
    */
   last_trade_american?: number
   /** The same last traded price in decimal format. */
@@ -382,6 +515,96 @@ export interface NormalizedOdds extends NestedRefs {
   last_trade_probability?: number
   /** ISO 8601 UTC time of that trade. */
   last_trade_at?: string
+  /**
+   * The exchange a price comes from, on sportsbooks that resell exchange
+   * markets, such as Robinhood.
+   */
+  exchange?: string
+  /** The exchange's own token or market ID, for order routing. */
+  exchange_token_id?: string
+  /** Polymarket only: how the market was resolved, once it has ended. */
+  polymarket_resolution?:
+    | 'settled_normal'
+    | 'voided'
+    | 'disputed'
+    | 'proposed'
+    | 'unknown'
+    | (string & {})
+}
+
+/** One sportsbook's price inside a {@link BestOdds} row. */
+export interface BestOddsBook {
+  /** Same value as `sportsbook`. */
+  book: string
+  sportsbook: string
+  odds: { american: number; decimal: number }
+  /** Payout edge against the consensus price, in percent. */
+  edge: number
+}
+
+/**
+ * One outcome's best price across the sportsbooks of your plan, with the
+ * consensus price and each sportsbook's price. Returned by `odds.best()`.
+ */
+export interface BestOdds {
+  event_id: string
+  event_name: string
+  sport: string
+  league: string
+  market_type: string
+  /** Contest segment, such as `full_game` or `1st_half`. */
+  market_segment?: string
+  selection: string
+  /** The side of the outcome, as on {@link NormalizedOdds}. */
+  selection_type?: string
+  /** Point spread or total; `null` on markets without a line. */
+  line: number | null
+  is_main_line: boolean
+  /** Player name (player prop markets only). */
+  player_name?: string
+  /** Stat category (player prop markets only). */
+  stat_category?: string
+  best_odds: OddsValue
+  /** Consensus price across sportsbooks, vig included. */
+  consensus_odds: OddsValue
+  /**
+   * Market hold in percent, from the consensus prices of both sides. `0` when
+   * the other side is not priced.
+   */
+  market_hold: number
+  /** Sportsbook with the best price. */
+  best_book: string
+  all_books: BestOddsBook[]
+  /** ISO 8601 time SharpAPI last refreshed this row, not when a price changed. */
+  timestamp: string
+  /** ISO 8601 time the best price was last updated. */
+  price_updated_at?: string
+}
+
+/** One sportsbook's price inside an {@link OddsComparisonRow}. */
+export interface OddsComparisonBook {
+  sportsbook: string
+  odds_american: number
+  odds_decimal: number
+  /** ISO 8601 time SharpAPI last refreshed this price. */
+  timestamp: string
+  /** ISO 8601 time this price was last updated. */
+  price_updated_at?: string
+}
+
+/**
+ * One outcome of an event with every sportsbook's price, best price first.
+ * Returned by `odds.comparison()`.
+ */
+export interface OddsComparisonRow {
+  market_type: string
+  selection: string
+  line: number | null
+  /** Player prop markets only. */
+  player_name?: string
+  books: OddsComparisonBook[]
+  /** Hold in percent per sportsbook. Omitted when none prices the other side. */
+  book_holds?: Array<{ sportsbook: string; hold: number }>
 }
 
 /** +EV (Expected Value) opportunity */
@@ -758,15 +981,16 @@ export interface Event
 /** Subscription tier identifier */
 export type SubscriptionTier = 'free' | 'hobby' | 'pro' | 'sharp' | 'enterprise'
 
-/** Single closing-line odd entry returned by `GET /odds/closing`.
- *
- * Field names match the wire format (snake_case). `line` only appears on
- * spread/total markets; `player_name` and `stat_category` only appear on
- * player-prop markets. */
+/** One closing price, inside a {@link ClosingBook}. */
 export interface ClosingOdd {
   sportsbook: string
   market_type: string
+  /** The sportsbook's own market ID. */
+  market_id?: string
+  /** Contest segment, such as `full_game` or `1st_half`. */
+  market_segment?: string
   selection: string
+  /** The side of the outcome, as on {@link NormalizedOdds}. */
   selection_type:
     | 'home'
     | 'away'
@@ -777,32 +1001,70 @@ export interface ClosingOdd {
     | 'away_draw'
     | 'home_away'
     | (string & {})
-  /** Raw structured side axis ("home" | "away" | "draw"). Optional + additive. */
-  team_side?: 'home' | 'away' | 'draw' | 'over' | 'under'
-  /** Canonical contest slice ("full_game" | "1st_half" | ...). */
-  market_segment?: string
+  /** The sportsbook's own ID of this outcome. */
+  selection_id?: string
+  /** A key for this outcome that is the same at every sportsbook. */
+  canonical_key?: string
+  /** The side this price is on when `selection_type` is a combined value. */
+  team_side?: 'home' | 'away' | 'draw'
+  /** Point spread or total. `null` or omitted on markets without a line. */
+  line?: number | null
   odds_american: number
   odds_decimal: number
-  /** Spread / total line — present only on point-spread and totals markets. */
-  line?: number
-  /** Player-prop only. */
+  /** Implied probability (0 to 1) of the price, vig included. */
+  implied_probability: number
+  /** Fair probability (0 to 1), without vig. */
+  no_vig_probability?: number | null
+  /** Fair decimal price, without vig. */
+  fair_close_decimal?: number | null
+  /** Fair closing probability (0 to 1), for closing-line value. */
+  closing_probability?: number
+  /** ISO 8601 time of the price that was captured. */
+  source_updated_at: string
+  /** Player name (player prop markets only). */
   player_name?: string
-  /** Player-prop only. */
+  /** Stat category (player prop markets only). */
   stat_category?: string
-  /** Structured market ref (optional, additive). */
-  market_ref?: EntityRef
-  /** Structured book ref (optional, additive). */
-  sportsbook_ref?: EntityRef
 }
 
-/** Books-keyed map of closing odds — one entry per sportsbook. */
-export type ClosingBooks = Record<string, ClosingOdd[]>
+/** One sportsbook's closing line, in {@link ClosingSnapshot}. */
+export interface ClosingBook {
+  odds: ClosingOdd[]
+  /** ISO 8601 time this closing line was captured. */
+  captured_at: string
+  /** Seconds before the start at capture, negative after it. */
+  seconds_before_kickoff?: number
+  capture_trigger:
+    | 'transition'
+    | 'kickoff'
+    | 'disappearance'
+    | 'evict'
+    | 'backfill'
+    | (string & {})
+  /** Whether this is the sportsbook's final capture. */
+  is_final: boolean
+}
 
-/** Closing-line snapshot for a single event.
- *
- * Returned in the `data` field of `GET /odds/closing?event_id=...`. When
- * no closing snapshot has been captured yet, `books` is an empty object
- * and `sport`/`league`/team fields may be absent. */
+/** Closing lines by sportsbook ID. */
+export type ClosingBooks = Record<string, ClosingBook>
+
+/** On a tennis match that was given a new event ID: how the two IDs are linked. */
+export interface ClosingContinuity {
+  /** The ID you asked for. */
+  requested_event_id: string
+  /** The later ID of the same match. */
+  target_event_id: string
+  /** Every ID followed, from the requested one to the target. */
+  path: string[]
+  /** `true` when home and away are the other way round on the target. */
+  swapped: boolean
+  /** Whose closing lines `books` holds. */
+  served_from: 'target' | 'requested' | (string & {})
+  /** The requested ID's own closing lines, when `books` holds the target's. */
+  original_close?: Omit<ClosingSnapshot, 'continuity'>
+}
+
+/** Closing lines of one event, returned by `odds.closing()`. */
 export interface ClosingSnapshot {
   event_id: string
   sport?: string
@@ -810,14 +1072,11 @@ export interface ClosingSnapshot {
   home_team?: string
   away_team?: string
   event_start_time?: string
-  /** Server-side capture timestamp (ISO 8601). */
+  /** ISO 8601 time of the first capture. */
   captured_at?: string
+  /** Empty while nothing has been captured. */
   books: ClosingBooks
-  /** Optional structured refs (additive, non-breaking). */
-  home?: TeamRef
-  away?: TeamRef
-  sport_ref?: SportRef
-  league_ref?: EntityRef
+  continuity?: ClosingContinuity
 }
 
 /** API key record returned by `GET /account/keys` (and the create/rotate
@@ -903,6 +1162,7 @@ export interface OddsParams {
   event?: string | string[]
   market?: string
   live?: boolean
+  /** `true`: only each sportsbook's main line. Sent as `is_main_line`. */
   main?: boolean
   /**
    * Filter by season phase: `"Preseason"` or `"Regular Season"`
@@ -910,8 +1170,27 @@ export interface OddsParams {
    * season type never match.
    */
   season_type?: SeasonType | (string & {})
+  /** Rows per page, at most 200 (the API sends 50 when omitted). */
   limit?: number
+  /** Rows to skip, at most 500 here: use `cursor` to go deeper. */
   offset?: number
+  /** `pagination.next_cursor` of the page before. */
+  cursor?: string
+}
+
+/** Filters of `odds.best()`: at least one of `sport`, `league` or `event` is required. */
+export type BestOddsParams = OddsParams &
+  (
+    | { sport: NonNullable<OddsParams['sport']> }
+    | { league: NonNullable<OddsParams['league']> }
+    | { event: NonNullable<OddsParams['event']> }
+  )
+
+/** The one event `odds.comparison()` compares. */
+export interface OddsComparisonParams {
+  /** Event ID, one only. Sent as `event_id`. */
+  event: string
+  market?: string | string[]
 }
 
 export interface EventsParams {
@@ -925,8 +1204,11 @@ export interface EventsParams {
    */
   season_type?: SeasonType | (string & {})
   date?: string
+  /** Rows per page, at most 200 (the API sends 50 when omitted). */
   limit?: number
   offset?: number
+  /** `pagination.next_cursor` of the page before. */
+  cursor?: string
 }
 
 export interface ArbitrageParams {
@@ -934,7 +1216,10 @@ export interface ArbitrageParams {
   league?: string
   min_profit?: number
   format?: 'json' | 'csv'
+  live?: boolean
+  /** Rows per page, at most 200 (the API sends 50 when omitted). */
   limit?: number
+  offset?: number
 }
 
 export interface EVParams {
@@ -942,7 +1227,12 @@ export interface EVParams {
   league?: string
   min_ev?: number
   sportsbook?: string
+  live?: boolean
+  /** Rows per page, at most 200 (the API sends 50 when omitted). */
   limit?: number
+  offset?: number
+  /** `pagination.next_cursor` of the page before. */
+  cursor?: string
 }
 
 export interface MiddlesParams {
@@ -1153,10 +1443,7 @@ class HttpClient {
 // SSE Stream Manager
 // =============================================================================
 
-/**
- * A row as the SSE stream sends it, under its wire keys (snake_case). The
- * stream does not convert rows to the camelCase types the REST helpers declare.
- */
+/** A row as the SSE stream sends it, under its wire keys (snake_case). */
 export interface StreamRow {
   id: string
   [field: string]: unknown
@@ -1923,12 +2210,12 @@ class EventsResource {
 }
 
 /**
- * Legacy filter spellings the API still accepts, and the canonical name each
- * one maps to.
+ * The SDK's short filter names, and the name the API reads for each one.
  *
- * The server answers an alias request with `Deprecation: true` and a
- * `Warning: 299` header, and the aliases may be removed in a future API
- * version, so this SDK sends the canonical names.
+ * `event` and `live` are legacy spellings: the server answers them with
+ * `Deprecation: true` and a `Warning: 299` header, and may remove them in a
+ * future API version. `main` is only ours: the API refuses it on some endpoints
+ * and ignores it on others. So this SDK sends the canonical names.
  *
  * `buildUrl` copies the params object straight into the query string, so the
  * field name on `OddsParams` / `EventsParams` / `MiddlesParams` *is* the wire
@@ -1941,6 +2228,7 @@ class EventsResource {
 const LEGACY_FILTER_ALIASES: Readonly<Record<string, string>> = {
   event: 'event_id',
   live: 'is_live',
+  main: 'is_main_line',
 }
 
 /**
@@ -1996,28 +2284,25 @@ class OddsResource {
     )
   }
 
-  /** Get best odds across books */
-  async best(params?: OddsParams): Promise<APIResponse<NormalizedOdds[]>> {
-    return this.http.get(
-      '/api/v1/odds/best',
-      params as Record<string, unknown> | undefined,
-    )
+  /**
+   * Get the best price per outcome across books. At least one of `sport`,
+   * `league` or `event` is required.
+   */
+  async best(params: BestOddsParams): Promise<APIResponse<BestOdds[]>> {
+    return this.http.get('/api/v1/odds/best', { ...params })
   }
 
-  /** Get odds comparison */
+  /** Compare every sportsbook's prices on one event, one row per outcome. */
   async comparison(
-    params?: OddsParams,
-  ): Promise<APIResponse<Record<string, NormalizedOdds[]>>> {
-    return this.http.get(
-      '/api/v1/odds/comparison',
-      params as Record<string, unknown> | undefined,
-    )
+    params: OddsComparisonParams,
+  ): Promise<APIResponse<OddsComparisonRow[]>> {
+    return this.http.get('/api/v1/odds/comparison', { ...params })
   }
 
   /**
    * Batch get odds for multiple events. Rows are grouped by event:
-   * `res.data.events[i].odds` holds the rows, and `res.data.missing_events`
-   * lists requested ids that were not found.
+   * `res.data.events[i].odds` holds the rows. An id without odds, or one the
+   * API does not know, is left out of `events`.
    */
   async batch(
     eventIds: string[],
@@ -2045,8 +2330,8 @@ class OddsResource {
    * @example
    * ```typescript
    * const { data } = await api.odds.closing('evt_123')
-   * for (const [book, odds] of Object.entries(data.books)) {
-   *   console.log(book, odds.length, 'markets')
+   * for (const [book, close] of Object.entries(data.books)) {
+   *   console.log(book, close.captured_at, close.odds.length, 'prices')
    * }
    * ```
    */

@@ -1,16 +1,13 @@
 // Model <-> wire contract for the TypeScript SDK.
 //
 // TypeScript types are erased at runtime, so a wrong interface does not throw —
-// it silently hands back `undefined`. Some declared fields do not exist on the
-// wire, mostly because of casing: the interfaces are camelCase, the wire is
-// snake_case, and `request()` returns the parsed body by raw cast with no key
-// transform. The tests below track the remaining interface mismatches.
-//
-// Correcting those names is a breaking change to a published package and is
-// outside this regression suite's scope. It covers:
+// it silently hands back `undefined`. `recorded-rows.test.ts` holds the odds types
+// to recorded rows. The other row types are not there yet: some of their fields are
+// still camelCase, the wire is snake_case, and `request()` returns the parsed body
+// by raw cast with no key transform. This suite covers:
 //
 //   1. the empty-list runtime bug — `"data": null` on an empty list
-//   2. a regression check that prevents the known interface mismatch set from growing
+//   2. a regression check that keeps the remaining mismatches from growing
 //
 // Fixtures are real responses captured from the deployed API. Refresh them when
 // the wire changes on purpose; a failure here means the wire moved.
@@ -113,16 +110,6 @@ const wireKeys = (name: string): Set<string> => {
 // regression baseline: adding a mismatch or correcting a field fails this check.
 // Remove corrected entries so the baseline shrinks as interfaces are fixed.
 const KNOWN_DRIFT: Record<string, { fixture: string; missing: string[] }> = {
-  NormalizedOdds: {
-    fixture: 'odds.json',
-    missing: [
-      'eventId', 'homeTeam', 'awayTeam', 'marketType', 'selectionType',
-      'team_side', 'market_segment', 'season_type', 'odds', 'eventStartTime', 'isLive', 'status',
-      // Optional, exchange rows only: the captured Pinnacle fixture has none. That they
-      // arrive under these names is the 'exchange last trade print' block below.
-      'last_trade_american', 'last_trade_decimal', 'last_trade_probability', 'last_trade_at',
-    ],
-  },
   Sport: { fixture: 'sports.json', missing: ['slug', 'active', 'eventCount'] },
   League: {
     fixture: 'leagues.json',
@@ -174,7 +161,7 @@ describe('declared fields vs the wire', () => {
       0,
     )
     const drifted = Object.values(KNOWN_DRIFT).reduce((n, d) => n + d.missing.length, 0)
-    expect({ drifted, total }).toEqual({ drifted: 47, total: 101 })
+    expect({ drifted, total }).toEqual({ drifted: 31, total: 77 })
   })
 })
 
