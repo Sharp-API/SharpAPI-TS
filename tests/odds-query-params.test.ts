@@ -17,7 +17,7 @@ import { readFileSync } from 'node:fs'
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { SharpAPI } from '../src/index'
+import { type BestOddsParams, type OddsComparisonParams, SharpAPI } from '../src/index'
 
 const EVENT_IDS = ['evt_alpha', 'evt_beta']
 const EXPECTED_CSV = 'evt_alpha,evt_beta'
@@ -46,8 +46,8 @@ afterEach(() => vi.unstubAllGlobals())
 
 const CALLS: Array<[string, string, (c: SharpAPI, p: object) => Promise<unknown>]> = [
   ['odds.get', '/api/v1/odds', (c, p) => c.odds.get(p)],
-  ['odds.best', '/api/v1/odds/best', (c, p) => c.odds.best(p)],
-  ['odds.comparison', '/api/v1/odds/comparison', (c, p) => c.odds.comparison(p)],
+  ['odds.best', '/api/v1/odds/best', (c, p) => c.odds.best(p as BestOddsParams)],
+  ['odds.comparison', '/api/v1/odds/comparison', (c, p) => c.odds.comparison(p as OddsComparisonParams)],
 ]
 
 describe('event filter uses the canonical wire key', () => {
@@ -140,7 +140,7 @@ const LIVE_CALLS: Array<
 > = [
   // OddsParams
   ['odds.get', '/api/v1/odds', (c, p) => c.odds.get(p)],
-  ['odds.best', '/api/v1/odds/best', (c, p) => c.odds.best(p)],
+  ['odds.best', '/api/v1/odds/best', (c, p) => c.odds.best(p as BestOddsParams)],
   // EventsParams — was NOT covered before.
   ['events.list', '/api/v1/events', (c, p) => c.events.list(p)],
   // MiddlesParams — was NOT covered before.

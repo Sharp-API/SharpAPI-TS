@@ -28,8 +28,11 @@ import { SharpAPI } from '@sharp-api/client'
 
 const api = new SharpAPI('sk_live_...')
 
-// Get odds
+// Get odds: one row per sportsbook and outcome
 const { data: odds } = await api.odds.get({ league: 'nba' })
+for (const row of odds) {
+  console.log(row.sportsbook, row.market_type, row.selection, row.odds_american)
+}
 
 // Get +EV opportunities
 const { data: ev } = await api.ev.get({ min_ev: 3 })
@@ -40,6 +43,9 @@ const { data: arbs } = await api.arbitrage.get({ min_profit: 1 })
 // Get middles
 const { data: middles } = await api.middles.get({ league: 'nba' })
 ```
+
+The client returns each row exactly as the API sends it, so fields have the same
+snake_case names as in the [API reference](https://docs.sharpapi.io/api-reference).
 
 ## Runnable demo
 
@@ -53,7 +59,7 @@ Try the [odds-comparison app](examples/odds-comparison/): compare DraftKings and
 | `api.leagues` | `list(params?)`, `get(id)` | All |
 | `api.sportsbooks` | `list()`, `get(id)` | All |
 | `api.events` | `list(params?)`, `get(id)`, `markets(id)` | All |
-| `api.odds` | `get(params?)`, `best(params?)`, `comparison(params?)`, `batch(ids)` | All |
+| `api.odds` | `get(params?)`, `best({ league })`, `comparison({ event })`, `batch(ids)` | All |
 | `api.odds` | `closing(eventId, options?)` | Pro+ |
 | `api.ev` | `get(params?)` | Pro+ |
 | `api.arbitrage` | `get(params?)`, `csv(params?)` | Hobby+ |
@@ -61,6 +67,26 @@ Try the [odds-comparison app](examples/odds-comparison/): compare DraftKings and
 | `api.gamestate` | `get(sport?)` | Game State add-on |
 | `api.account` | `me()`, `usage()` | All |
 | `api.stream` | `odds(params?)`, `opportunities(params?)`, `all(params?)`, `event(id)`, `oddsWs(params?)` | WebSocket add-on |
+
+`odds.best()` needs at least one of `sport`, `league` or `event`.
+
+## Paging
+
+Lists come in pages of 50 rows, or up to 200 with `limit`. To read a whole list,
+pass `pagination.next_cursor` back as `cursor` until there is none:
+
+```typescript
+let cursor: string | undefined
+
+do {
+  const { data, pagination } = await api.odds.get({ league: 'nba', limit: 200, cursor })
+  for (const row of data) console.log(row.id, row.odds_american)
+  cursor = pagination?.next_cursor ?? undefined
+} while (cursor)
+```
+
+`odds.get()`, `events.list()` and `ev.get()` have a cursor. On the other lists,
+pass `pagination.next_offset` as `offset`.
 
 ## SSE Streaming
 
