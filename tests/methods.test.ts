@@ -25,6 +25,31 @@ afterEach(() => vi.unstubAllGlobals())
 const api = new SharpAPI('sk_test')
 const updated_at = '2026-12-23T14:29:22Z'
 
+// The API has no address for a single sport, league or sportsbook: these three
+// calls answered 404 for every id.
+describe('get(id) on the reference lists', () => {
+  it.each([
+    ['sports', recorded.sports, (id: string) => api.sports.get(id)],
+    ['leagues', recorded.leagues, (id: string) => api.leagues.get(id)],
+    ['sportsbooks', [{ id: 'draftkings' }, { id: 'pinnacle' }], (id: string) => api.sportsbooks.get(id)],
+  ])('%s.get() picks the row out of the list', async (name, rows, get) => {
+    const wanted = rows[rows.length - 1]
+    const asked = answer({ data: rows, updated_at })
+    expect(await get(wanted.id)).toEqual({ data: wanted, updated_at })
+    expect((await get(wanted.id.toUpperCase())).data).toEqual(wanted)
+    expect(asked.map((url) => url.pathname)).toEqual([`/api/v1/${name}`, `/api/v1/${name}`])
+  })
+
+  it('rejects an unknown id the way the API rejects one', async () => {
+    answer({ data: recorded.leagues, updated_at })
+    await expect(api.leagues.get('no_such_league')).rejects.toMatchObject({
+      message: 'Unknown league: no_such_league',
+      code: 'not_found',
+      status: 404,
+    })
+  })
+})
+
 describe('odds', () => {
   it('odds.get() rows read under the names the types declare', async () => {
     answer({ data: recorded.odds, updated_at })
@@ -79,4 +104,8 @@ describe('odds', () => {
     expect(close.captured_at).toBe(recorded.closing.books[book].captured_at)
     expect(price).toBe(recorded.closing.books[book].odds[0].odds_american)
   })
+})
+
+it('arbitrage has no csv(): the API has no CSV answer', () => {
+  expect('csv' in api.arbitrage).toBe(false)
 })

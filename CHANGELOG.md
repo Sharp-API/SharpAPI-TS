@@ -6,31 +6,45 @@ All notable changes to `@sharp-api/client` are documented here.
 
 ### Fixed
 
-- The types of odds answers now name the fields the API sends. The client has always returned rows exactly as they
-  arrive, in snake_case, but the types named other fields, so `row.homeTeam` compiled and read `undefined`. TypeScript
-  now reports those reads. **Breaking** for code that does not compile any more; at runtime the client returns the same
-  objects as before.
+- The types of odds, events, sports, leagues, markets and account answers now name the fields the API sends. The
+  client has always returned rows exactly as they arrive, in snake_case, but these types named other fields, so
+  `row.homeTeam` compiled and read `undefined`. TypeScript now reports those reads. **Breaking** for code that does not
+  compile any more; at runtime the client returns the same objects as before.
 
   | Type | Before | Now |
   | --- | --- | --- |
   | `NormalizedOdds` | `eventId`, `homeTeam`, `awayTeam`, `marketType`, `selectionType`, `eventStartTime`, `isLive` | the same names in snake_case, such as `event_id` and `home_team` |
   | `NormalizedOdds` | `odds.american`, `odds.decimal`, `odds.probability` | `odds_american`, `odds_decimal`, `odds_probability` |
   | `NormalizedOdds` | `status` | `is_live` and `is_active` |
+  | `Event` | `homeTeam`, `awayTeam`, `startTime`, `isLive` | `home_team`, `away_team`, `start_time`, `is_live` |
+  | `Sport` | `slug`, `eventCount` | `id`, `event_count` |
+  | `League` | `name`, `slug`, `sportId`, `country` | `display_name`, `id`, `sport`, `region` |
+  | `AccountInfo` | `key.id`, `key.tier` | `key_id`, `tier` |
+  | `AccountInfo` | `limits.requestsPerMinute`, `limits.maxBooks`, `limits.maxStreams` | `rate_limit.requests_per_minute`, `rate_limit.max_books`, `streaming.max_connections` |
+  | `AccountInfo` | `features.ev` and the other three flags | `features`, a list of names |
+  | `account.usage()` | `requests`, `streams` | `requests_today`, `active_streams` |
   | `APIResponse` | `meta.pagination`, `meta.count`, `meta.total`, `meta.updated` | `pagination`, `pagination.count`, `pagination.total`, `updated_at` |
 
 - `main: true` returns only main lines. It was sent as `main`, which the API refuses on `odds.get()` and ignores on
   `odds.best()`. It is now sent as `is_main_line`.
+- `sports.get(id)`, `leagues.get(id)` and `sportsbooks.get(id)` work. They asked for addresses the API does not have
+  and always failed with a 404. They now find the row in the list, and reject an unknown ID with
+  `code: 'not_found'`.
+- The odds-comparison example takes start times from `events.list()`. Odds rows lose `event_start_time` on January 20,
+  2027.
 
 ### Changed
 
-- **Breaking:** two calls have new return types, which describe what the API answers: `odds.best()` returns
-  `BestOdds[]` and `odds.comparison()` `OddsComparisonRow[]`.
+- **Breaking:** five calls have new return types, which describe what the API answers: `odds.best()` returns
+  `BestOdds[]`, `odds.comparison()` `OddsComparisonRow[]`, `events.get()` `EventDetail`, `events.markets()` `Market[]`
+  and `account.usage()` `AccountUsage`.
 - **Breaking:** `odds.comparison()` requires `event`, one event ID, and `odds.best()` at least one of `sport`, `league`
   or `event`. The API refuses a call without them.
 - **Breaking:** `books` on `ClosingSnapshot` holds one object per sportsbook, as the API sends it: the prices are in its
   `odds`, next to `captured_at`, `capture_trigger` and `is_final`. The type said it was the list of prices.
 - **Breaking:** `sportsbook` and `market` in `OddsBatchFilters` take one value. The API refuses a list there.
-- **Breaking:** fields the API can leave out are optional, such as `is_active` on odds rows.
+- **Breaking:** fields the API can leave out are optional, such as `is_active` on odds rows and `start_time` on events.
+- `EventStatus` has one more value, `postponed`.
 
 ### Added
 
@@ -49,8 +63,11 @@ All notable changes to `@sharp-api/client` are documented here.
 
 ### Removed
 
+- **Breaking:** `arbitrage.csv()`, and `format` on `ArbitrageParams`. The API has no CSV answer, and the method sent no
+  API key, so it only ever returned an error. Use `arbitrage.get()`.
 - **Breaking:** `missing_events` on `OddsBatchResponse`. The API does not send it: an ID without odds, or one it does
   not know, is left out of `events`.
+- **Breaking:** `name`, `slug`, `active` and `features` on `Sportsbook`, deprecated in 0.6.0. The API never sent them.
 
 ## 0.6.0 — 2026-11-24
 

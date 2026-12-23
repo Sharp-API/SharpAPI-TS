@@ -68,8 +68,9 @@ export function createDemoServer({ sample = false, client } = {}) {
             if (sample) rows = sampleOdds(league)
             else {
               if (!client) throw new Error('Missing client')
-              const pages = await Promise.all(
-                BOOKS.map((sportsbook) =>
+              const [events, ...pages] = await Promise.all([
+                client.events.list({ league, live: false, limit: 200 }),
+                ...BOOKS.map((sportsbook) =>
                   client.odds.get({
                     sportsbook,
                     league,
@@ -78,16 +79,22 @@ export function createDemoServer({ sample = false, client } = {}) {
                     limit: 200,
                   }),
                 ),
-              )
-              if (pages.some((page) => !Array.isArray(page.data)))
+              ])
+              if ([events, ...pages].some((page) => !Array.isArray(page.data)))
                 throw new Error('Invalid API response')
-              rows = pages.flatMap((page) => page.data)
-              partial = pages.some(
+              // The start time is on the event; an odds row names its event.
+              const startTimes = new Map(
+                events.data.map((event) => [event.uuid, event.start_time]),
+              )
+              rows = pages
+                .flatMap((page) => page.data)
+                .map((row) => ({
+                  ...row,
+                  start_time: startTimes.get(row.event_uuid),
+                }))
+              partial = [events, ...pages].some(
                 (page) =>
-                  Boolean(
-                    page.pagination?.has_more ||
-                      page.meta?.pagination?.has_more,
-                  ) || page.data.length >= 200,
+                  Boolean(page.pagination?.has_more) || page.data.length >= 200,
               )
             }
             const fetchedAt = new Date().toISOString()

@@ -24,6 +24,14 @@ function declaredFields(name: string): string[] {
   return [...code.matchAll(/^ {2}(\w+)\??:/gm)].map((m) => m[1])
 }
 
+// Described in the API reference, but on none of the recorded rows: the season
+// is over, or the value was not known for these games.
+const GAME_DETAILS = [
+  'event_group', 'event_group_slug', 'season_type', 'season_year', 'season_week', 'venue_name',
+  'venue_location', 'venue_neutral', 'home_record', 'away_record', 'home_seed', 'away_seed',
+  'broadcast', 'weather', 'weather_temp', 'rescheduled_from', 'rescheduled_to',
+]
+
 const closingOdds = Object.values(recorded.closing.books).flatMap((book) => book.odds)
 
 type Shape = [title: string, interfaces: string[], rows: object[], notRecorded: string[]]
@@ -39,6 +47,16 @@ const SHAPES: Shape[] = [
   ['odds.closing()', ['ClosingSnapshot'], [recorded.closing], ['continuity']],
   ['a sportsbook in odds.closing()', ['ClosingBook'], Object.values(recorded.closing.books), []],
   ['a price in odds.closing()', ['ClosingOdd'], closingOdds, ['player_name', 'stat_category']],
+  ['events.list()', ['EventBase', 'Event'], recorded.events, [...GAME_DETAILS, 'game_state']],
+  [
+    'events.get()', ['EventBase', 'EventDetail'], recorded.eventDetails,
+    [...GAME_DETAILS, 'home_rotation_number', 'away_rotation_number', 'source', 'last_seen'],
+  ],
+  ['events.markets()', ['Market'], recorded.eventMarkets, []],
+  ['sports.list()', ['Sport'], recorded.sports, []],
+  ['leagues.list()', ['League'], recorded.leagues, []],
+  ['account.me()', ['AccountInfo'], [recorded.account], []],
+  ['account.usage()', ['AccountUsage'], [recorded.usage], []],
   ['pagination', ['Pagination'], recorded.pages, ['warning']],
 ]
 
@@ -52,7 +70,7 @@ describe('declared fields against recorded rows', () => {
 
   it('no field of any row type is camelCase', () => {
     const names = SHAPES.flatMap(([, interfaces]) => interfaces.flatMap(declaredFields))
-    expect(names.length).toBeGreaterThan(80)
+    expect(names.length).toBeGreaterThan(150)
     expect(names.filter((name) => /[A-Z]/.test(name))).toEqual([])
   })
 })
