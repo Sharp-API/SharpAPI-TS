@@ -142,23 +142,59 @@ the stream without reconnecting.
 
 ## WebSocket Streaming
 
-Real-time push over a persistent connection. SSE delivers comparable latency: pick WS for bidirectional control (subscribe/unsubscribe, filter updates) or SSE for simpler one-way streaming behind firewalls:
+Real-time push over a persistent connection. SSE delivers comparable latency: pick WS to change filters while connected, or SSE for simpler one-way streaming behind firewalls:
 
 ```typescript
+import type { NormalizedOdds } from '@sharp-api/client'
+
 const stream = api.stream.oddsWs({
   sportsbook: ['draftkings', 'fanduel'],
-  league: ['nba']
+  league: 'nba'
+})
+const odds = new Map<string, NormalizedOdds>()
+
+// The odds you start with arrive in parts of complete rows.
+stream.on('connected', () => odds.clear())
+stream.on('initial', ({ data }) => {
+  for (const row of data) odds.set(row.id, row)
+})
+stream.on('snapshot:complete', () => console.log('live', odds.size))
+
+// A changed row carries only `id`, `event_id` and what can change: merge it into
+// the row you hold. `null` means a field has no value any more. A new row is
+// complete.
+stream.on('odds:update', ({ data }) => {
+  for (const change of data) {
+    odds.set(change.id, { ...odds.get(change.id), ...change } as NormalizedOdds)
+  }
+})
+stream.on('odds:removed', ({ ids }) => {
+  for (const id of ids) odds.delete(id)
 })
 
-stream.on('connected', ({ message, tier }) => console.log(message))
-stream.on('initial', ({ data }) => setAllOdds(data))
-stream.on('odds_update', ({ data, source }) => updateOdds(source, data))
-stream.on('ev:detected', ({ data }) => handleEV(data))
 stream.on('reconnecting', ({ message }) => console.info(message))
 stream.on('error', ({ message }) => console.error(message))
 
 stream.connect()
 ```
+
+`channels` picks what you receive: `odds` (the default), `ev`, `arbitrage`, `middles`,
+`low_hold` or `gamestate`, one or several. Opportunities start with
+`opportunities_snapshot`; store each `detected` row by its `id`, and delete the
+`expired` ids:
+
+```typescript
+const edges = api.stream.oddsWs({ channels: ['ev', 'arbitrage'], min_ev: 3 })
+
+edges.on('ev:detected', ({ data }) => {
+  for (const bet of data) console.log(bet.sportsbook, bet.selection, bet.ev_percentage)
+})
+edges.on('ev:expired', ({ expired }) => console.log('gone', expired.length))
+edges.connect()
+```
+
+`stream.updateFilters({ leagues: ['nfl'] })` replaces the filters without reconnecting.
+On the `odds` channel a new snapshot follows that replaces the rows you hold.
 
 When SharpAPI updates its servers it closes WebSocket connections with code 1012
 ("Service Restart"). The stream emits `reconnecting` for that close, not `error`,

@@ -38,7 +38,7 @@ class FakeWebSocket {
 const URL = 'wss://ws.example.test/ws'
 
 function streamWithLog() {
-  const seen: { type: string; message: WebSocketMessage }[] = []
+  const seen: { type: string; message: WebSocketMessage<'error' | 'reconnecting'> }[] = []
   const stream = new WebSocketStreamManager(URL)
   for (const type of ['reconnecting', 'error'] as const) {
     stream.on(type, (message) => seen.push({ type, message }))

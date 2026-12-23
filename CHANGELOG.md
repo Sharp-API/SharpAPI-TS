@@ -35,6 +35,11 @@ All notable changes to `@sharp-api/client` are documented here.
 - `sports.get(id)`, `leagues.get(id)` and `sportsbooks.get(id)` work. They asked for addresses the API does not have
   and always failed with a 404. They now find the row in the list, and reject an unknown ID with
   `code: 'not_found'`.
+- The filters of `stream.oddsWs()` work, and hold after a reconnect. They were sent in a message that did not set them,
+  so the stream carried every game. They are in the address now.
+- WebSocket handlers get the events the server sends: `odds:update` and `snapshot:complete` instead of `odds_update` and
+  `snapshot_complete`, which it never sent, and new `odds:removed`, `opportunities_snapshot`, `book:status`,
+  `filters_updated`, `resync_required`, `low_hold:*` and `gamestate:*`. Each message is typed by its event.
 - The odds-comparison example takes start times from `events.list()`. Odds rows lose `event_start_time` on January 20,
   2027.
 
@@ -47,6 +52,9 @@ All notable changes to `@sharp-api/client` are documented here.
   or `event`. The API refuses a call without them.
 - **Breaking:** `books` on `ClosingSnapshot` holds one object per sportsbook, as the API sends it: the prices are in its
   `odds`, next to `captured_at`, `capture_trigger` and `is_final`. The type said it was the list of prices.
+- **Breaking:** `WebSocketMessage` takes the event name as its type parameter: `WebSocketMessage<'odds:update'>`. A
+  changed row in `odds:update` carries only `id`, `event_id` and the fields that can change (`OddsChange`), so merge it
+  into the row you hold. A field that is `null` there has no value any more.
 - **Breaking:** `sportsbook` and `market` in `OddsBatchFilters` take one value. The API refuses a list there.
 - **Breaking:** fields the API can leave out are optional, such as `is_active` on odds rows and `start_time` on events.
 - **Breaking:** `ev_percentage`, `fair_probability`, `no_vig_odds`, `kelly_percent` and `market_width` on +EV rows can
@@ -62,6 +70,8 @@ All notable changes to `@sharp-api/client` are documented here.
 - `meta.books` and `meta.store` on `APIResponse`: which sportsbooks a page of odds covers, and why a page is empty.
 - Every other documented field of these answers, such as `price_updated_at`, `deep_link` and `max_bet` on odds rows, or
   `deep_link`, `line_unchanged` and `warnings` on opportunities.
+- `stream.oddsWs()` takes `channels` (`odds`, `ev`, `arbitrage`, `middles`, `low_hold`, `gamestate`), `sport`, `market`,
+  `eventId`, `min_ev` and `min_profit`, and `updateFilters()` replaces the filters without a reconnect.
 - `odds_probability` on `OddsValue`. `probability` has the same value and is deprecated.
 - Closing prices have their fair price and probabilities: `no_vig_probability`, `fair_close_decimal` and
   `closing_probability`.

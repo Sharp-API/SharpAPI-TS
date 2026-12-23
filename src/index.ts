@@ -210,10 +210,14 @@ export type APIErrorCode =
  */
 export type WSErrorCode =
   | 'already_authenticated'
+  | 'channel_not_subscribed'
+  | 'invalid_filter'
   | 'invalid_message'
   | 'missing_channels'
   | 'missing_token'
   | 'not_authenticated'
+  | 'resync_in_progress'
+  | 'resync_rate_limited'
   | 'unknown_message_type'
 
 /**
@@ -247,10 +251,14 @@ export const API_ERROR_CODES: Record<APIErrorCode, APIErrorCode> = {
 /** Runtime lookup table for every WebSocket-frame error code. */
 export const WS_ERROR_CODES: Record<WSErrorCode, WSErrorCode> = {
   already_authenticated: 'already_authenticated',
+  channel_not_subscribed: 'channel_not_subscribed',
+  invalid_filter: 'invalid_filter',
   invalid_message: 'invalid_message',
   missing_channels: 'missing_channels',
   missing_token: 'missing_token',
   not_authenticated: 'not_authenticated',
+  resync_in_progress: 'resync_in_progress',
+  resync_rate_limited: 'resync_rate_limited',
   unknown_message_type: 'unknown_message_type',
 } as const
 
@@ -1634,9 +1642,24 @@ export interface ClosingParams {
 export interface StreamParams {
   sportsbook?: string | string[]
   league?: string | string[]
-  /** Season phase filter for the SSE streams. An unknown value is reported in the stream's `filter_warning` rather than failing the connection. Not taken by WebSocket subscribe. */
+  /** Season phase filter for the SSE streams. An unknown value is reported in the stream's `filter_warning` rather than failing the connection. */
   season_type?: SeasonType | (string & {})
   eventId?: string
+}
+
+/** Options of `stream.oddsWs()`. */
+export interface WebSocketParams {
+  /** What to receive, `odds` when omitted. */
+  channels?: WebSocketChannel | WebSocketChannel[]
+  sport?: string | string[]
+  sportsbook?: string | string[]
+  league?: string | string[]
+  market?: string | string[]
+  eventId?: string | string[]
+  /** Minimum EV in percent, on the `ev` channel. */
+  min_ev?: number
+  /** Minimum profit in percent, on `arbitrage` and `middles`. */
+  min_profit?: number
 }
 
 // =============================================================================
@@ -2206,52 +2229,136 @@ export class StreamManager<_T = unknown> {
 // WebSocket Stream Manager
 // =============================================================================
 
-export type WebSocketEventType =
-  | 'connected'
-  | 'subscribed'
-  | 'initial'
-  | 'snapshot_complete'
-  | 'odds_update'
-  | 'odds:locked'
-  | 'ev:detected'
-  | 'ev:expired'
-  | 'arb:detected'
-  | 'arb:expired'
-  | 'middles:detected'
-  | 'middles:expired'
-  | 'heartbeat'
-  | 'pong'
-  | 'reconnecting'
-  | 'error'
+/**
+ * What a WebSocket stream can carry. `all` is every channel of your plan
+ * except `low_hold`, which you name yourself.
+ */
+export type WebSocketChannel =
+  | 'odds'
+  | 'ev'
+  | 'arbitrage'
+  | 'middles'
+  | 'low_hold'
+  | 'gamestate'
+  | 'all'
+  | (string & {})
 
-export interface WebSocketMessage<T = unknown> {
-  type: WebSocketEventType
-  timestamp?: string
-  data?: T
-  /** Sportsbook filters (on subscribed) */
-  sportsbooks?: string[]
-  /** League filters (on subscribed) */
-  leagues?: string[]
-  /** Source book (on initial/odds_update) */
-  source?: string
-  /** Odds count (on initial/odds_update) */
-  count?: number
-  /** Books included (on snapshot_complete) */
-  books?: string[]
-  /** Error code ({@link WSErrorCode}) or numeric WebSocket close code. Typed
-   * as a widened string to tolerate unknown future codes. */
-  code?: WSErrorCode | (string & {}) | number
-  /** Welcome or error message */
-  message?: string
-  /** Stream ID (on connected) */
-  stream_id?: string
-  /** Subscription tier (on connected) */
-  tier?: string
-  /** Tier features (on connected) */
-  features?: { ev: boolean; arbitrage: boolean; middles: boolean }
+/**
+ * An odds row in an update. A changed row carries only `id`, `event_id` and the
+ * fields that can change, such as the price, `line`, `is_live` and `is_active`:
+ * merge it into the row you hold under the same `id`. `null` in an optional
+ * field means that it has no value any more. A new row is complete.
+ */
+export type OddsChange = Pick<NormalizedOdds, 'id'> & {
+  [K in keyof NormalizedOdds]?:
+    | NormalizedOdds[K]
+    | (undefined extends NormalizedOdds[K] ? null : never)
 }
 
-export type WebSocketEventHandler<T> = (message: WebSocketMessage<T>) => void
+/** Rows of the odds channel: one sportsbook's new or changed prices. */
+export interface WebSocketOddsUpdate {
+  data: OddsChange[]
+  /** The sportsbook these rows belong to. */
+  source: string
+  count: number
+}
+
+/** New opportunities, or new versions of ones you hold: store them by `id`. */
+export interface WebSocketDetected<T> {
+  data: T[]
+}
+
+/** Opportunities that are gone. */
+export interface WebSocketExpired {
+  /** IDs to delete. */
+  expired: string[]
+}
+
+/** Live scores, see {@link GameState}. */
+export interface WebSocketGameState {
+  data: Array<GameState & { event_id: string }>
+}
+
+/** What each WebSocket message carries besides its `type`. */
+export interface WebSocketPayloads {
+  /** Sent first on every connection. */
+  connected: {
+    message?: string
+    stream_id: string
+    tier: string
+    /** What your plan includes. */
+    features: Record<string, boolean>
+    /** The channels this connection receives. */
+    channels: string[]
+    books?: { max: number; allowed: string[] | null }
+    streams?: { max: number; active: number }
+  }
+  subscribed: { channel: string; filters?: Record<string, unknown> }
+  unsubscribed: { channel: string }
+  /** Answer to `updateFilters()`: the filters now in force. */
+  filters_updated: { filters: Record<string, unknown> }
+  /** The odds you start with, in parts: one or more per sportsbook. */
+  initial: { book: string; data: NormalizedOdds[] }
+  /**
+   * All `initial` parts are sent. With `mode: 'full_resync'`, for example after
+   * `updateFilters()`, they replace every row you hold.
+   */
+  'snapshot:complete': {
+    books?: string[]
+    total_odds?: number
+    mode?: 'full_resync' | 'resume'
+    fallback_reason?: string
+  }
+  /** The opportunities you start with, one channel per message. */
+  opportunities_snapshot: {
+    data: {
+      ev?: EVOpportunity[]
+      arbitrage?: ArbitrageOpportunity[]
+      middles?: MiddleOpportunity[]
+      low_hold?: LowHoldOpportunity[]
+    }
+  }
+  'odds:update': WebSocketOddsUpdate
+  /** Suspended markets. The same rows also arrive in `odds:update`. */
+  'odds:locked': WebSocketOddsUpdate
+  /** Prices a sportsbook took down: delete these IDs. */
+  'odds:removed': { source: string; ids: string[] }
+  /** A sportsbook stopped (`down`) or resumed (`up`) sending odds. */
+  'book:status': { book: string; state: 'down' | 'up'; since: string }
+  'ev:detected': WebSocketDetected<EVOpportunity>
+  'ev:expired': WebSocketExpired
+  'arb:detected': WebSocketDetected<ArbitrageOpportunity>
+  'arb:expired': WebSocketExpired
+  'middles:detected': WebSocketDetected<MiddleOpportunity>
+  'middles:expired': WebSocketExpired
+  'low_hold:detected': WebSocketDetected<LowHoldOpportunity>
+  'low_hold:expired': WebSocketExpired
+  'gamestate:snapshot': WebSocketGameState
+  'gamestate:update': WebSocketGameState
+  'gamestate:final': WebSocketGameState
+  /** Events that left the live feed: delete these event IDs. */
+  'gamestate:removed': { ids: string[] }
+  /** You read too slowly and missed updates: reconnect. */
+  resync_required: { reason?: string; message?: string }
+  heartbeat: { timestamp: string }
+  pong: { timestamp?: string }
+  /** From this SDK, not the server: it reconnects after a server update. */
+  reconnecting: { code: number; message: string }
+  /** A refused message, or a lost connection (then `code` is the SDK's own). */
+  error: { code: WSErrorCode | (string & {}); message: string }
+}
+
+/** The WebSocket message types, exactly as the server sends them. */
+export type WebSocketEventType = keyof WebSocketPayloads
+
+/** A WebSocket message: its `type` and what that type carries. */
+export type WebSocketMessage<
+  E extends WebSocketEventType = WebSocketEventType,
+> = { [K in E]: { type: K; timestamp?: string } & WebSocketPayloads[K] }[E]
+
+export type WebSocketEventHandler<
+  E extends WebSocketEventType = WebSocketEventType,
+> = (message: WebSocketMessage<E>) => void
 
 /**
  * WebSocket close code 1012, "Service Restart" (RFC 6455 7.4.1). SharpAPI
@@ -2265,27 +2372,37 @@ const SERVICE_RESTART_CLOSE = 1012
 const MAX_RECONNECT_DELAY_MS = 30_000
 
 export interface WebSocketFilters {
+  sports?: string[]
   sportsbooks?: string[]
   leagues?: string[]
+  markets?: string[]
+  eventIds?: string[]
+  /** Minimum EV in percent, on the `ev` channel. */
+  min_ev?: number
+  /** Minimum profit in percent, on `arbitrage` and `middles`. */
+  min_profit?: number
 }
 
 /**
  * WebSocket Stream Manager for real-time odds updates
  *
  * Supports bidirectional communication over a persistent WebSocket connection.
+ * Handlers are typed by message type, so the type parameter is not used; it is
+ * kept so that existing `WebSocketStreamManager<...>` annotations still compile.
  *
  * @example
  * ```typescript
  * const stream = api.stream.oddsWs({ sportsbook: ['draftkings'] })
- * stream.on('initial', ({ data }) => setOdds(data))
- * stream.on('odds_update', ({ data, source }) => updateOdds(source, data))
+ * stream.on('initial', ({ data }) => store(data))
+ * stream.on('odds:update', ({ data }) => merge(data))
+ * stream.on('odds:removed', ({ ids }) => remove(ids))
  * stream.connect()
  * ```
  */
-export class WebSocketStreamManager<T = unknown> {
+export class WebSocketStreamManager<_T = unknown> {
   private url: string
   private ws: WebSocket | null = null
-  private handlers: Map<WebSocketEventType, Set<WebSocketEventHandler<T>>> =
+  private handlers: Map<WebSocketEventType, Set<WebSocketEventHandler>> =
     new Map()
   private reconnectAttempts = 0
   private maxReconnectAttempts = 5
@@ -2294,38 +2411,71 @@ export class WebSocketStreamManager<T = unknown> {
   // True from a 1012 close until the stream is connected again: while the
   // server is updating, failed attempts are expected and don't count.
   private serverUpdating = false
-  private filters: WebSocketFilters | null = null
+  private filters: WebSocketFilters
+  private channels: WebSocketChannel[]
   private pingInterval: ReturnType<typeof setInterval> | null = null
 
-  constructor(url: string, filters?: WebSocketFilters) {
+  constructor(
+    url: string,
+    filters: WebSocketFilters = {},
+    channels: WebSocketChannel[] = [],
+  ) {
     this.url = url
-    this.filters = filters || null
+    this.filters = filters
+    this.channels = channels
   }
 
   /**
    * Register a handler for a specific event type
    */
-  on(event: WebSocketEventType, handler: WebSocketEventHandler<T>): this {
+  on<E extends WebSocketEventType>(
+    event: E,
+    handler: WebSocketEventHandler<E>,
+  ): this {
     let handlers = this.handlers.get(event)
     if (!handlers) {
       handlers = new Set()
       this.handlers.set(event, handlers)
     }
-    handlers.add(handler)
+    handlers.add(handler as WebSocketEventHandler)
     return this
   }
 
   /**
    * Remove a handler for a specific event type
    */
-  off(event: WebSocketEventType, handler: WebSocketEventHandler<T>): this {
-    this.handlers.get(event)?.delete(handler)
+  off<E extends WebSocketEventType>(
+    event: E,
+    handler: WebSocketEventHandler<E>,
+  ): this {
+    this.handlers.get(event)?.delete(handler as WebSocketEventHandler)
     return this
   }
 
-  private emit(message: WebSocketMessage<T>): void {
-    const eventType = message.type as WebSocketEventType
-    const handlers = this.handlers.get(eventType)
+  // The server reads channels and filters from the address. They hold from the
+  // first message on, and again after every reconnect.
+  private address(): string {
+    const filters = this.filters
+    const query = {
+      channels: this.channels,
+      sport: filters.sports,
+      sportsbook: filters.sportsbooks,
+      league: filters.leagues,
+      market: filters.markets,
+      event_id: filters.eventIds,
+      min_ev: filters.min_ev,
+      min_profit: filters.min_profit,
+    }
+    const url = new URL(this.url)
+    for (const [key, value] of Object.entries(query)) {
+      const text = String(value ?? '')
+      if (text) url.searchParams.set(key, text)
+    }
+    return url.toString()
+  }
+
+  private emit(message: WebSocketMessage): void {
+    const handlers = this.handlers.get(message.type)
     if (handlers) {
       handlers.forEach((handler) => {
         handler(message)
@@ -2346,20 +2496,11 @@ export class WebSocketStreamManager<T = unknown> {
       this.teardown()
     }
 
-    this.ws = new WebSocket(this.url)
+    this.ws = new WebSocket(this.address())
 
     this.ws.onopen = () => {
       this.reconnectAttempts = 0
       this.serverUpdating = false
-
-      // Send subscribe message with filters
-      const subscribeMsg: { type: string; filters?: WebSocketFilters } = {
-        type: 'subscribe',
-      }
-      if (this.filters) {
-        subscribeMsg.filters = this.filters
-      }
-      this.send(subscribeMsg)
 
       // Start ping interval to keep connection alive
       this.pingInterval = setInterval(() => {
@@ -2369,7 +2510,7 @@ export class WebSocketStreamManager<T = unknown> {
 
     this.ws.onmessage = (event) => {
       try {
-        const message = JSON.parse(event.data) as WebSocketMessage<T>
+        const message = JSON.parse(event.data) as WebSocketMessage
         this.emit(message)
       } catch (err) {
         console.error('[SharpAPI] Failed to parse WebSocket message:', err)
@@ -2479,13 +2620,15 @@ export class WebSocketStreamManager<T = unknown> {
   }
 
   /**
-   * Update subscription filters
+   * Replace the filters without reconnecting. The server answers with
+   * `filters_updated`. On the odds channel a new snapshot follows (`initial`,
+   * then `snapshot:complete` with `mode: 'full_resync'`) that replaces the rows
+   * you hold, and the server takes one change per 10 seconds: a sooner one gets
+   * an `error` with code `resync_rate_limited`.
    */
   updateFilters(filters: WebSocketFilters): void {
     this.filters = filters
-    if (this.connected) {
-      this.send({ type: 'subscribe', filters })
-    }
+    this.send({ type: 'filter', filters })
   }
 
   /**
@@ -2928,44 +3071,43 @@ class StreamResource {
   }
 
   /**
-   * Create a bidirectional WebSocket odds stream
+   * Create a bidirectional WebSocket stream
    *
-   * Connects to wss://ws.sharpapi.io for real-time updates.
+   * Connects to wss://ws.sharpapi.io for real-time updates: odds, or the
+   * `channels` you name.
    *
    * @example
    * ```typescript
    * const stream = api.stream.oddsWs({ sportsbook: ['draftkings', 'fanduel'] })
    * stream.on('connected', ({ message, tier }) => console.log(message, tier))
-   * stream.on('initial', ({ data }) => setAllOdds(data))
-   * stream.on('odds_update', ({ data, source }) => updateBook(source, data))
-   * stream.on('ev:detected', ({ data }) => notifyEV(data))
-   * stream.on('heartbeat', () => console.log('alive'))
+   * stream.on('initial', ({ data }) => store(data))
+   * stream.on('odds:update', ({ data }) => merge(data)) // by `id`, see OddsChange
+   * stream.on('odds:removed', ({ ids }) => remove(ids))
    * stream.on('reconnecting', ({ message }) => console.info(message)) // server update
    * stream.on('error', ({ message }) => console.error(message))
    * stream.connect()
+   *
+   * const edges = api.stream.oddsWs({ channels: ['ev', 'arbitrage'], min_ev: 3 })
+   * edges.on('ev:detected', ({ data }) => console.log(data[0].ev_percentage))
    * ```
    */
-  oddsWs(params?: StreamParams): WebSocketStreamManager<NormalizedOdds[]> {
-    // Build WebSocket URL with API key
-    const wsUrl = new URL('wss://ws.sharpapi.io')
-    wsUrl.searchParams.set('api_key', this.apiKey)
-
-    // Convert params to WebSocket filters
-    const filters: WebSocketFilters = {}
-    if (params?.sportsbook) {
-      filters.sportsbooks = Array.isArray(params.sportsbook)
-        ? params.sportsbook
-        : [params.sportsbook]
-    }
-    if (params?.league) {
-      filters.leagues = Array.isArray(params.league)
-        ? params.league
-        : [params.league]
-    }
-
+  oddsWs(params: WebSocketParams = {}): WebSocketStreamManager {
+    const list = <T extends string>(value?: T | T[]) =>
+      typeof value === 'string' ? [value] : value
+    const url = new URL('wss://ws.sharpapi.io')
+    url.searchParams.set('api_key', this.apiKey)
     return new WebSocketStreamManager(
-      wsUrl.toString(),
-      Object.keys(filters).length > 0 ? filters : undefined,
+      url.toString(),
+      {
+        sports: list(params.sport),
+        sportsbooks: list(params.sportsbook),
+        leagues: list(params.league),
+        markets: list(params.market),
+        eventIds: list(params.eventId),
+        min_ev: params.min_ev,
+        min_profit: params.min_profit,
+      },
+      list(params.channels) ?? ['odds'],
     )
   }
 }
