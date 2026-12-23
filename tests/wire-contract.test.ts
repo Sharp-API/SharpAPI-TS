@@ -2,12 +2,11 @@
 //
 // TypeScript types are erased at runtime, so a wrong interface does not throw —
 // it silently hands back `undefined`. `recorded-rows.test.ts` holds the types to
-// recorded rows. The opportunity types are not there yet: their fields are still
-// camelCase, the wire is snake_case, and `request()` returns the parsed body by
-// raw cast with no key transform. This suite covers:
+// recorded rows. This suite covers what the client hands over:
 //
 //   1. the empty-list runtime bug — `"data": null` on an empty list
-//   2. a regression check that keeps those last mismatches from growing
+//   2. the last trade print on odds rows
+//   3. sportsbook rows and their logo
 //
 // Fixtures are real responses captured from the deployed API. Refresh them when
 // the wire changes on purpose; a failure here means the wire moved.
@@ -82,7 +81,7 @@ describe('empty list results', () => {
 })
 
 // --------------------------------------------------------------------------- //
-// 2. The drift ratchet
+// Declared fields
 // --------------------------------------------------------------------------- //
 
 const SOURCE = readFileSync(join(HERE, '..', 'src', 'index.ts'), 'utf8')
@@ -100,63 +99,17 @@ function declaredFields(name: string): string[] {
     .filter((f): f is string => Boolean(f))
 }
 
-const wireKeys = (name: string): Set<string> => {
-  const d = fixture(name).data
-  return new Set(Object.keys(Array.isArray(d) ? d[0] : d))
-}
-
-// Pinned 2026-08-23. Each entry is a field the SDK declares that the deployed
-// API does not send — reading it yields `undefined`, with no error. This is a
-// regression baseline: adding a mismatch or correcting a field fails this check.
-// Remove corrected entries so the baseline shrinks as interfaces are fixed.
-const KNOWN_DRIFT: Record<string, { fixture: string; missing: string[] }> = {
-  EVOpportunity: {
-    fixture: 'ev.json',
-    missing: [
-      'eventId', 'eventName', 'marketType', 'odds', 'sharpOdds', 'sharpBook',
-      'fairProbability', 'evPercentage', 'kellyPercent', 'market_segment',
-      'is_suspended', 'suspended_since', 'detectedAt',
-    ],
-  },
-  ArbitrageOpportunity: {
-    fixture: 'arbitrage.json',
-    missing: [
-      'eventId', 'eventName', 'marketType', 'profitPercent', 'impliedTotal', 'detectedAt',
-    ],
-  },
-  // Row 0 of the fixture is a team-total row, so team_side is on the wire too.
-  LowHoldOpportunity: { fixture: 'low-hold.json', missing: [] },
-}
-
-describe('declared fields vs the wire', () => {
+describe('declaredFields', () => {
   it('the extractor works — a known interface yields known fields', () => {
     expect(declaredFields('Sport')).toContain('id')
     expect(declaredFields('Sport')).toContain('event_count')
     // The \b guard: Sport must not be measured as SportRef.
     expect(declaredFields('Sport')).not.toEqual(declaredFields('SportRef'))
   })
-
-  it.each(Object.entries(KNOWN_DRIFT))(
-    '%s drift matches the pin exactly',
-    (iface, { fixture: fx, missing }) => {
-      const wire = wireKeys(fx)
-      const actual = declaredFields(iface).filter((f) => !wire.has(f)).sort()
-      expect(actual).toEqual([...missing].sort())
-    },
-  )
-
-  it('the drift totals match the baseline — update this when the retype lands', () => {
-    const total = Object.keys(KNOWN_DRIFT).reduce(
-      (n, i) => n + declaredFields(i).length,
-      0,
-    )
-    const drifted = Object.values(KNOWN_DRIFT).reduce((n, d) => n + d.missing.length, 0)
-    expect({ drifted, total }).toEqual({ drifted: 19, total: 39 })
-  })
 })
 
 // --------------------------------------------------------------------------- //
-// 3. Exchange last trade print
+// 2. Exchange last trade print
 // --------------------------------------------------------------------------- //
 
 // The four keys exactly as the API serializes them for a Smarkets trade at

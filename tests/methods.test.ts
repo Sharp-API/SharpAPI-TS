@@ -106,6 +106,18 @@ describe('odds', () => {
   })
 })
 
+it('opportunity rows read under the names the types declare', async () => {
+  answer({ data: recorded.ev, updated_at })
+  const [bet] = (await api.ev.get({ min_ev: 3 })).data
+  // `null` while the sharp price is suspended, so the type asks for a check.
+  const edge: number = bet.ev_percentage ?? 0
+  expect(edge).toBe(recorded.ev[0].ev_percentage)
+  answer({ data: recorded.arbitrage, updated_at })
+  const [arb] = (await api.arbitrage.get({ min_profit: 1 })).data
+  const stakes: number[] = arb.legs.map((leg) => leg.stake_percent)
+  expect([arb.profit_percent, ...stakes].every(Number.isFinite)).toBe(true)
+})
+
 it('arbitrage has no csv(): the API has no CSV answer', () => {
   expect('csv' in api.arbitrage).toBe(false)
 })

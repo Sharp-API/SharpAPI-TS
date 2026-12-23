@@ -57,6 +57,14 @@ const SHAPES: Shape[] = [
   ['leagues.list()', ['League'], recorded.leagues, []],
   ['account.me()', ['AccountInfo'], [recorded.account], []],
   ['account.usage()', ['AccountUsage'], [recorded.usage], []],
+  ['ev.get()', ['EVOpportunity'], recorded.ev, ['is_suspended', 'suspended_since']],
+  ['arbitrage.get()', ['ArbitrageOpportunity'], recorded.arbitrage, []],
+  ['a leg of arbitrage.get()', ['ArbitrageLeg'], recorded.arbitrage.flatMap((row) => row.legs), []],
+  ['middles.get()', ['MiddleOpportunity'], recorded.middles, []],
+  ['a side of middles.get()', ['MiddleSide'], recorded.middles.flatMap((row) => [row.side1, row.side2]), []],
+  ['another book of middles.get()', ['MiddleAlternative'], recorded.middles.flatMap((row) => row.alt_side1 ?? []), []],
+  ['a low-hold row', ['LowHoldOpportunity'], recorded.lowHold, []],
+  ['a side of a low-hold row', ['LowHoldSide'], recorded.lowHold.flatMap((row) => [row.side1, row.side2]), []],
   ['pagination', ['Pagination'], recorded.pages, ['warning']],
 ]
 
@@ -70,7 +78,7 @@ describe('declared fields against recorded rows', () => {
 
   it('no field of any row type is camelCase', () => {
     const names = SHAPES.flatMap(([, interfaces]) => interfaces.flatMap(declaredFields))
-    expect(names.length).toBeGreaterThan(150)
+    expect(names.length).toBeGreaterThan(300)
     expect(names.filter((name) => /[A-Z]/.test(name))).toEqual([])
   })
 })
