@@ -45,12 +45,12 @@ Reopen **http://127.0.0.1:3000**. The mode label changes to API data. MLB is the
 
 ## What the example does
 
-- Uses `api.odds.get()` once per book with `league`, `market: 'moneyline'`, `live: false`, and `limit: 200`.
+- Uses `api.odds.get()` once per book with `league`, `market: 'moneyline'`, `live: false`, and `limit: 200`, and `api.events.list()` once for the start times.
 - Consumes the API's snake_case response fields. Joins by canonical `event_uuid` and `selection_type`; book-native IDs and team names are not cross-book identifiers.
 - Shows mapped, open, upcoming full-game two-way moneylines only. Unmapped events, started events, suspended markets, period markets, and three-way moneylines are excluded.
 - Uses the newest duplicate quote per book. Higher decimal odds mean a better price for that outcome; both books receive a tie label when equal. A single available quote is not labeled best.
-- Fetches at most the first 200 rows per book. A coverage notice appears if more rows may exist. A missing quote means it was absent from this snapshot, not necessarily unavailable at the sportsbook.
-- Caches results and failures for 30 seconds per league and coalesces simultaneous refreshes. There is no automatic polling. Each uncached load uses two SDK calls; SDK retries may cause additional HTTP requests.
+- Fetches at most the first 200 rows per book and the first 200 events. A coverage notice appears if more rows may exist. A missing quote means it was absent from this snapshot, not necessarily unavailable at the sportsbook.
+- Caches results and failures for 30 seconds per league and coalesces simultaneous refreshes. There is no automatic polling. Each uncached load uses three SDK calls; SDK retries may cause additional HTTP requests.
 
 Free-tier data is delayed by 60 seconds. Fetch time tells you when the demo retrieved its snapshot; each quote's timestamp indicates pipeline freshness, not when its price last changed. Changing leagues or repeatedly restarting the server can consume more of your request allowance.
 

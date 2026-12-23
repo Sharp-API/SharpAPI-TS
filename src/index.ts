@@ -667,7 +667,7 @@ export interface ArbitrageOpportunity extends NestedRefs {
  *
  * Returned by `/api/v1/gamestate` and the `gamestate` stream channel.
  * Scores are consensus-merged with period-guarded outlier rejection;
- * `gamePeriod` / `gameClock` are picked from the most-advanced book.
+ * `game_period` / `game_clock` are picked from the most-advanced book.
  *
  * Not present on EV / arbitrage / low-hold rows — correlate by `event_id`.
  *
@@ -756,27 +756,52 @@ export interface LowHoldOpportunity extends NestedRefs {
   [key: string]: unknown
 }
 
-/** Sport info */
-export interface Sport {
+/** One of a sport's main markets, see {@link Sport}. */
+export interface SportMainMarket {
+  /** Market ID, as in the `market` filter. */
   id: string
   name: string
-  slug: string
-  active: boolean
-  eventCount?: number
-  /** Optional integer numerical ID, additive. */
   numerical_id?: number
 }
 
-/** League info */
-export interface League {
+/** One sport, as listed by `sports.list()`. */
+export interface Sport {
   id: string
   name: string
-  slug: string
-  sportId: string
-  country?: string
-  active: boolean
-  /** Optional integer numerical ID, additive. */
+  /** Stable integer ID. Omitted for a sport that has none. */
   numerical_id?: number
+  /** Matches with odds right now. Futures markets are not counted. */
+  event_count: number
+  /** Matches that are live right now. */
+  live_count: number
+  /** Whether the sport has matches with odds right now. */
+  active?: boolean
+  /** IDs of its leagues. */
+  leagues: string[]
+  /** The sport's one to three main markets, moneyline first. */
+  main_markets: SportMainMarket[]
+}
+
+/** One league, as listed by `leagues.list()`. */
+export interface League {
+  id: string
+  display_name: string
+  /** Stable integer ID. Omitted for a league that has none. */
+  numerical_id?: number
+  /** ID of its sport. */
+  sport: string
+  gender?: 'men' | 'women' | 'mixed'
+  region?: string
+  /** Short region code, such as `USA` or `ENG`. */
+  region_code?: string
+  /** `true` for a simulated league. Omitted for real ones. */
+  is_virtual?: boolean
+  /** Matches with odds right now. Futures markets are not counted. */
+  event_count: number
+  /** Matches that are live right now. */
+  live_count: number
+  /** Whether the league has matches with odds right now. */
+  active: boolean
 }
 
 /**
@@ -880,56 +905,51 @@ export interface Sportsbook {
    * supply it.
    */
   logo?: string | null
-  /** @deprecated The API never sends `name`, so it reads `undefined`. Read `display_name`. */
-  name: string
-  /** @deprecated The API never sends `slug`, so it reads `undefined`. Read `id`. */
-  slug: string
-  /**
-   * @deprecated The API never sends `active`, so it reads `undefined`. Read
-   * `status === 'active'`, or `currently_serving` for whether the book has data
-   * right now.
-   */
-  active: boolean
-  /** @deprecated The API never sends `features`, so it reads `undefined`. It has no replacement. */
-  features: string[]
 }
 
-/** Market info, returned by reference market endpoints. */
+/** One market of an event, as `events.markets()` lists it. */
 export interface Market {
+  /** Market ID, as in the `market` filter. */
   market_type: string
-  market_label?: string
-  selection_count?: number
-  book_count?: number
-  books?: string[]
-  /** Optional integer numerical ID, additive. */
-  numerical_id?: number
+  /** Name of the market. */
+  market_label: string
+  selection_count: number
+  book_count: number
+  /** Sportsbooks that price this market. */
+  books: string[]
 }
 
-/** Team / competitor info, returned by `/teams` reference endpoint.
- * `abbreviation` is only present for team-sport entities;
- * individual-sport competitors (tennis players, fighters) skip it.
- *
- * Optional metadata fields (`logo`, `city`, `mascot`, `conference`,
- * `division`) are populated for most major-league teams, but not all.
- * All additive — older servers omit them and clients see `undefined`. */
+/** One team in one league, as the API's `/teams` endpoint lists it. Fields
+ * that are not known for the team are omitted. */
 export interface Team {
-  id: string
-  name?: string
-  sport?: string
-  league?: string
+  id?: string
+  name: string
+  sport: string
+  league: string
   abbreviation?: string
+  /** Stable integer ID. */
   numerical_id?: number
   logo?: string
   city?: string
   mascot?: string
+  /** Short name, such as `Milan` for AC Milan. */
+  nickname?: string
   conference?: string
   division?: string
+  /** Primary team color as `#RRGGBB`. */
+  primary_color?: string
+  /** Secondary team color as `#RRGGBB`. */
+  secondary_color?: string
+  event_count: number
 }
 
 /**
  * Event lifecycle state.
  *
  * - `upcoming` / `live` — what `events.list()` returns unfiltered.
+ * - `postponed` — the game will be played on another day, as a new event with
+ *   its own ID (`rescheduled_to`). The list returns it for 24 hours after its
+ *   original start time, `events.get()` for longer.
  * - `final` — a completed event. The `/events` list returns it only under
  *   the API's `?status=final` query (not a field of `EventsParams`);
  *   `events.get()` returns it for any completed event.
@@ -937,12 +957,14 @@ export interface Team {
  *   the game before an end-of-game frame, so its last score is not known to
  *   be the final one. No list or filter carries it.
  */
-export type EventStatus = 'upcoming' | 'live' | 'final' | 'unconfirmed'
+export type EventStatus =
+  | 'upcoming'
+  | 'live'
+  | 'postponed'
+  | 'final'
+  | 'unconfirmed'
 
-/**
- * Last score the live feed showed before it dropped an `unconfirmed` event.
- * Wire keys are snake_case (the client returns raw JSON without key transforms).
- */
+/** Last score the live feed showed before it dropped an `unconfirmed` event. */
 export interface EventLastSeen {
   home_score: number
   away_score: number
@@ -954,26 +976,130 @@ export interface EventLastSeen {
   seen_at: string
 }
 
-/** Event info */
-export interface Event
-  extends Omit<NestedRefs, 'market_ref' | 'sportsbook_ref'> {
-  id: string
+/** Final result of an event, see {@link EventDetail}. */
+export interface EventResult {
+  event_id: string
   sport: string
   league: string
-  homeTeam: string
-  awayTeam: string
-  startTime: string
-  isLive: boolean
+  home_team: string
+  away_team: string
+  /** A set count when `score_type` is `sets`. */
+  final_home_score: number
+  /** A set count when `score_type` is `sets`. */
+  final_away_score: number
+  /** Omitted when the winner cannot be determined. */
+  winner?: 'home' | 'away' | 'draw'
+  score_type?: 'points' | 'sets'
+  /** Final score per period, such as `Q1` or `1H`. */
+  period_scores?: Record<string, { home: number; away: number }>
+  event_completed_at: string
+}
+
+/** What `events.list()` and `events.get()` rows have in common. */
+export interface EventBase {
+  id: string
+  /** Earlier IDs of this event. Omitted when there are none. */
+  previous_ids?: string[]
+  /** The sportsbooks' own event IDs, by sportsbook. */
+  external_ids?: Record<string, string>
+  sport: string
+  league: string
+  home_team: string
+  away_team: string
+  /** The home side as a team object; only `name` for a team without an ID. */
+  home_competitors?: TeamRef[]
+  /** The away side as a team object; only `name` for a team without an ID. */
+  away_competitors?: TeamRef[]
+  /** ISO 8601. Omitted when not known, as on most finished events. */
+  start_time?: string
+  /** ISO 8601. On `final` events only. */
+  completed_at?: string
+  /** `true` when `status` is `live`. */
+  is_live: boolean
+  /** Number of sportsbooks with at least one live price on this event. */
+  live_book_count: number
+  /** Card or tournament name, such as `UFC Fight Night`. */
+  event_group?: string
+  /** `event_group` in URL-safe form. */
+  event_group_slug?: string
   /**
    * Season phase. Omitted by the API when unknown (a league without a
    * calendar, a date outside it, or no start time); absent never means regular
-   * season. Wire key is snake_case `season_type`.
+   * season.
    */
   season_type?: SeasonType
-  status: EventStatus
+  /** The year the season starts: `"2026"` for the 2026-27 NBA season. */
+  season_year?: string
+  season_week?: string
+  venue_name?: string
+  venue_location?: string
+  /** Whether the game is at a neutral site. */
+  venue_neutral?: boolean
+  home_record?: string
+  away_record?: string
+  home_seed?: number
+  away_seed?: number
+  home_rotation_number?: number
+  away_rotation_number?: number
+  /** TV networks that carry the game. */
+  broadcast?: string
+  weather?: string
+  /** Degrees Fahrenheit. */
+  weather_temp?: number
+  /** ID of the event this one was rescheduled from. */
+  rescheduled_from?: string
+  /** ID of the event this one was rescheduled to. */
+  rescheduled_to?: string
   /**
-   * Present only on an `unconfirmed` event from `events.get()`, and only for a
-   * key with the Game State add-on. It is not a final result.
+   * When the event's `start_time`, `status`, teams or `league` last changed.
+   * Odds updates do not move it.
+   */
+  updated_at?: string
+}
+
+/** Event info, as `events.list()` returns it */
+export interface Event extends EventBase {
+  /** Stable UUID, the same as `event_uuid` on odds rows. */
+  uuid?: string
+  status: EventStatus
+  /** Number of sportsbooks with odds on this event. */
+  book_count: number
+  /** IDs of those sportsbooks. */
+  books: string[]
+  market_count?: number
+  /** Market types with odds on this event. */
+  markets: string[]
+  game_state?: GameState
+}
+
+/** One event in full, as `events.get()` returns it. */
+export interface EventDetail extends EventBase {
+  status: EventStatus
+  event_type: 'fixture' | 'outright' | 'unknown' | (string & {})
+  /** Sportsbooks with odds on this event. */
+  books: Array<{
+    id: string
+    name: string
+    market_count: number
+    last_update: string
+  }>
+  /** Markets with odds on this event. */
+  markets: Array<{
+    type: string
+    selection_count: number
+    book_count: number
+  }>
+  /** On `final` events, for a key with the Game State add-on. */
+  result?: EventResult
+  /**
+   * On `final` and `unconfirmed` events: whether your key gets the score.
+   */
+  result_access?: 'granted' | 'requires_game_state_addon'
+  /** `confirmed` when another source confirmed the result afterwards. */
+  source?: string
+  /**
+   * Present only on an `unconfirmed` event, and only for a key with the Game
+   * State add-on. It is not a final result.
    */
   last_seen?: EventLastSeen
 }
@@ -1122,26 +1248,38 @@ export interface RevokedAPIKey {
   message: string
 }
 
-/** Account/key info */
+/** Account info of the key you use, returned by `account.me()`. */
 export interface AccountInfo {
-  key: {
-    id: string
-    tier: string
-    userId: string
+  key_id: string
+  tier: SubscriptionTier | (string & {})
+  rate_limit: {
+    requests_per_minute: number
+    /** Sportsbooks your plan can use; `999` means all. */
+    max_books: number
   }
-  limits: {
-    requestsPerMinute: number
-    maxStreams: number
-    oddsDelaySeconds: number
-    maxBooks: number
+  /** What your plan includes, such as `odds`, `ev` or `arbitrage`. */
+  features: string[]
+  streaming: {
+    /** Whether SSE and WebSocket streams are available. */
+    enabled: boolean
+    max_connections: number
   }
-  features: {
-    ev: boolean
-    arbitrage: boolean
-    middles: boolean
-    streaming: boolean
+}
+
+/** Usage of the key you use, returned by `account.usage()`. */
+export interface AccountUsage {
+  /** Requests in the current UTC day. */
+  requests_today: number
+  rate_limit: {
+    /** Requests allowed per minute. */
+    limit: number
+    /** Requests left in the current minute. */
+    remaining: number
+    /** Unix time (seconds) when the minute ends. */
+    reset: number
   }
-  addOns: string[]
+  /** Streams open on this key. */
+  active_streams: number
 }
 
 // =============================================================================
@@ -1215,7 +1353,6 @@ export interface ArbitrageParams {
   sport?: string
   league?: string
   min_profit?: number
-  format?: 'json' | 'csv'
   live?: boolean
   /** Rows per page, at most 200 (the API sends 50 when omitted). */
   limit?: number
@@ -2148,6 +2285,23 @@ export class WebSocketStreamManager<T = unknown> {
 // API Resource Classes
 // =============================================================================
 
+// The API lists sports, leagues and sportsbooks, but has no address for a
+// single one, so `get(id)` picks the row out of the list.
+function pick<T extends { id: string }>(
+  list: APIResponse<T[]>,
+  what: string,
+  id: string,
+): APIResponse<T> {
+  const data = list.data.find((row) => row.id === id.toLowerCase())
+  if (data) return { data, updated_at: list.updated_at }
+  const error: Error & { code?: string; status?: number } = new Error(
+    `Unknown ${what}: ${id}`,
+  )
+  error.code = 'not_found'
+  error.status = 404
+  throw error
+}
+
 class SportsResource {
   constructor(private http: HttpClient) {}
 
@@ -2156,9 +2310,9 @@ class SportsResource {
     return this.http.get('/api/v1/sports')
   }
 
-  /** Get a specific sport */
+  /** Get a specific sport, out of the list. */
   async get(sportId: string): Promise<APIResponse<Sport>> {
-    return this.http.get(`/api/v1/sports/${sportId}`)
+    return pick(await this.list(), 'sport', sportId)
   }
 }
 
@@ -2170,9 +2324,9 @@ class LeaguesResource {
     return this.http.get('/api/v1/leagues', params)
   }
 
-  /** Get a specific league */
+  /** Get a specific league, out of the list. */
   async get(leagueId: string): Promise<APIResponse<League>> {
-    return this.http.get(`/api/v1/leagues/${leagueId}`)
+    return pick(await this.list(), 'league', leagueId)
   }
 }
 
@@ -2184,9 +2338,9 @@ class SportsbooksResource {
     return this.http.get('/api/v1/sportsbooks')
   }
 
-  /** Get a specific sportsbook */
+  /** Get a specific sportsbook, out of the list. */
   async get(bookId: string): Promise<APIResponse<Sportsbook>> {
-    return this.http.get(`/api/v1/sportsbooks/${bookId}`)
+    return pick(await this.list(), 'sportsbook', bookId)
   }
 }
 
@@ -2199,12 +2353,12 @@ class EventsResource {
   }
 
   /** Get a specific event */
-  async get(eventId: string): Promise<APIResponse<Event>> {
+  async get(eventId: string): Promise<APIResponse<EventDetail>> {
     return this.http.get(`/api/v1/events/${eventId}`)
   }
 
   /** Get markets for an event */
-  async markets(eventId: string): Promise<APIResponse<string[]>> {
+  async markets(eventId: string): Promise<APIResponse<Market[]>> {
     return this.http.get(`/api/v1/events/${eventId}/markets`)
   }
 }
@@ -2358,22 +2512,6 @@ class ArbitrageResource {
       params as Record<string, unknown>,
     )
   }
-
-  /** Get arbitrage as CSV */
-  async csv(params?: Omit<ArbitrageParams, 'format'>): Promise<string> {
-    const url = new URL(
-      '/api/v1/opportunities/arbitrage',
-      'https://api.sharpapi.io',
-    )
-    url.searchParams.set('format', 'csv')
-    if (params) {
-      Object.entries(params).forEach(([k, v]) => {
-        if (v !== undefined) url.searchParams.set(k, String(v))
-      })
-    }
-    const response = await fetch(url.toString())
-    return response.text()
-  }
 }
 
 class EVResource {
@@ -2447,7 +2585,7 @@ class AccountResource {
   }
 
   /** Get usage stats */
-  async usage(): Promise<APIResponse<{ requests: number; streams: number }>> {
+  async usage(): Promise<APIResponse<AccountUsage>> {
     return this.http.get('/api/v1/account/usage')
   }
 }

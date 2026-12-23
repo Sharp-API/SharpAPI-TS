@@ -4,12 +4,19 @@
 // reference describes are kept, and long lists are cut to two entries.
 
 import type {
+  AccountInfo,
+  AccountUsage,
   BestOdds,
   ClosingSnapshot,
+  Event,
+  EventDetail,
+  League,
+  Market,
   NormalizedOdds,
   OddsBatchEvent,
   OddsComparisonRow,
   Pagination,
+  Sport,
 } from '../../src/index'
 
 export const odds: NormalizedOdds[] = [
@@ -166,6 +173,110 @@ export const comparison: OddsComparisonRow[] = [
     book_holds: [{ sportsbook: 'bovada', hold: 6.7 }],
   },
 ]
+
+export const events: Event[] = [
+  {
+    id: 'turkey_-_cup_antalyaspor_erzurumspor_2026-12-23_b2', uuid: 'c5659b433c2ba287',
+    previous_ids: ['turkey_-_cup_antalyaspor_erzurum_2026-12-23_b2'],
+    external_ids: {
+      ballybet: '1030108353', bet105: 'turkey_-_super_lig_antalyaspor_erzurumspor_2026-12-23_b2',
+    },
+    sport: 'soccer', league: 'turkey_-_cup', home_team: 'BB Erzurumspor', away_team: 'Antalyaspor',
+    start_time: '2026-12-23T13:00:00Z', status: 'live', is_live: true, live_book_count: 20,
+    book_count: 20, market_count: 45,
+    markets: ['2nd_half_asian_total_goals', '2nd_half_both_teams_to_score'],
+    books: ['ballybet', 'bet365'], home_competitors: [{ name: 'BB Erzurumspor' }],
+    away_competitors: [{ name: 'Antalyaspor' }], updated_at: '2026-12-23T12:59:40Z',
+    home_rotation_number: 158228, away_rotation_number: 158229,
+  },
+  {
+    id: 'tennis_men_nikita_mashtakov_oleg_kolninov_2026-12-23', uuid: '', external_ids: {},
+    sport: 'tennis', league: 'itf_men', home_team: 'Nikita Mashtakov', away_team: 'Oleg Kolninov',
+    status: 'final', completed_at: '2026-12-23T13:46:53Z', is_live: false, live_book_count: 0,
+    book_count: 0, market_count: 0, markets: [], books: [],
+    home_competitors: [{ name: 'Nikita Mashtakov' }], away_competitors: [{ name: 'Oleg Kolninov' }],
+    updated_at: '2026-12-23T13:47:04Z',
+  },
+]
+
+export const eventDetails: EventDetail[] = [
+  {
+    id: 'russia_-_khl_admiralvladivostok_sibirnovosibirsk_2026-12-23_b2',
+    previous_ids: ['russia_-_khl_sibirnovosibirsk_vladivostok_2026-12-23_b2'],
+    external_ids: { bovada: '35187200', goldrush: '31931975' }, sport: 'hockey',
+    league: 'russia_-_khl', home_team: 'Sibir Novosibirsk', away_team: 'Admiral Vladivostok',
+    start_time: '2026-12-23T12:30:00Z', status: 'live', event_type: 'fixture', is_live: true,
+    live_book_count: 6,
+    books: [
+      {
+        id: 'onexbet', name: '1xBet', market_count: 6,
+        last_update: '2026-12-23T14:29:41.130444003Z',
+      },
+      {
+        id: 'goldrush', name: 'Goldrush', market_count: 3,
+        last_update: '2026-12-23T14:29:43.688764146Z',
+      },
+    ],
+    markets: [
+      { type: 'team_total_reg_time', selection_count: 4, book_count: 2 },
+      { type: 'puck_line_reg_time', selection_count: 3, book_count: 2 },
+    ],
+    home_competitors: [{ id: 'sibir_novosibirsk', numerical_id: 27191, name: 'Sibir Novosibirsk' }],
+    away_competitors: [{ id: 'admiral_vladivostok', numerical_id: 27174, name: 'Admiral Vladivostok' }],
+    updated_at: '2026-12-23T12:32:02Z',
+  },
+  {
+    id: 'ebasketball_h2h_gg_league_-_4x5mins_miaheatdefiant_torraptorssaintjr_2026-12-23_b2',
+    external_ids: {}, sport: 'esports', league: 'ebasketball_h2h_gg_league_-_4x5mins',
+    home_team: 'TOR Raptors (SAINT JR)', away_team: 'MIA Heat (DEFIANT)', status: 'final',
+    event_type: 'fixture', is_live: false, live_book_count: 0, books: [], markets: [],
+    home_competitors: [{ name: 'TOR Raptors (SAINT JR)' }],
+    away_competitors: [{ name: 'MIA Heat (DEFIANT)' }], updated_at: '2026-12-23T13:54:47Z',
+    completed_at: '2026-12-23T14:21:24Z',
+    result: {
+      event_id: 'ebasketball_h2h_gg_league_-_4x5mins_miaheatdefiant_torraptorssaintjr_2026-12-23_b2',
+      sport: 'esports', league: 'ebasketball_h2h_gg_league_-_4x5mins',
+      home_team: 'TOR Raptors (SAINT JR)', away_team: 'MIA Heat (DEFIANT)', final_home_score: 54,
+      final_away_score: 56, winner: 'away', score_type: 'points',
+      event_completed_at: '2026-12-23T14:21:24Z',
+    },
+    result_access: 'granted',
+  },
+]
+
+export const eventMarkets: Market[] = [
+  {
+    market_type: 'moneyline', market_label: 'Moneyline', selection_count: 2, book_count: 1,
+    books: ['unibet'],
+  },
+]
+
+export const sports: Sport[] = [
+  {
+    id: 'horse_racing', name: 'Horse Racing', numerical_id: 41, event_count: 0, live_count: 0,
+    leagues: ['horse'], active: false,
+    main_markets: [{ id: 'moneyline', name: 'Moneyline', numerical_id: 878 }],
+  },
+]
+
+export const leagues: League[] = [
+  {
+    id: 'esoccer_-_gg_league', display_name: 'Esoccer - GG League', numerical_id: 1235,
+    sport: 'esoccer', gender: 'men', region: 'INTERNATIONAL', region_code: 'INT', is_virtual: true,
+    event_count: 21, live_count: 2, active: true,
+  },
+]
+
+export const account: AccountInfo = {
+  features: ['odds', 'schedule'], key_id: 'key_example',
+  rate_limit: { requests_per_minute: 300, max_books: 15 },
+  streaming: { enabled: true, max_connections: 1 }, tier: 'pro',
+}
+
+export const usage: AccountUsage = {
+  requests_today: 4213, rate_limit: { limit: 300, remaining: 291, reset: 1798036740 },
+  active_streams: 1,
+}
 
 export const batchEvents: OddsBatchEvent[] = [
   {
