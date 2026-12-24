@@ -28,19 +28,19 @@ import { SharpAPI } from '@sharp-api/client'
 
 const api = new SharpAPI('sk_live_...')
 
-// Get odds: one row per sportsbook and outcome
-const { data: odds } = await api.odds.get({ league: 'nba' })
+// Get odds: one row per sportsbook and outcome (Free+)
+const { data: odds } = await api.odds.get({ league: 'nba', market: 'moneyline', limit: 200 })
 for (const row of odds) {
   console.log(row.sportsbook, row.market_type, row.selection, row.odds_american)
 }
 
-// Get +EV opportunities
-const { data: ev } = await api.ev.get({ min_ev: 3 })
-
-// Get arbitrage opportunities
+// Get arbitrage opportunities (Hobby+)
 const { data: arbs } = await api.arbitrage.get({ min_profit: 1 })
 
-// Get middles
+// Get +EV opportunities (Pro+)
+const { data: ev } = await api.ev.get({ min_ev: 3 })
+
+// Get middles (Pro+)
 const { data: middles } = await api.middles.get({ league: 'nba' })
 ```
 
@@ -96,7 +96,7 @@ keys, snake_case):
 ```typescript
 import type { StreamOddsRow } from '@sharp-api/client'
 
-const stream = api.stream.odds({ league: 'nba' })
+const stream = api.stream.odds({ sportsbook: ['draftkings', 'fanduel'], league: 'nba' })
 const odds = new Map<string, StreamOddsRow>()
 
 // A fresh connection sends a full snapshot; a resumed one replays what you missed.
@@ -149,7 +149,8 @@ import type { NormalizedOdds } from '@sharp-api/client'
 
 const stream = api.stream.oddsWs({
   sportsbook: ['draftkings', 'fanduel'],
-  league: 'nba'
+  league: 'nba',
+  market: 'moneyline',
 })
 const odds = new Map<string, NormalizedOdds>()
 
