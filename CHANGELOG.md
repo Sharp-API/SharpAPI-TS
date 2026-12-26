@@ -2,6 +2,17 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
+## 0.7.1 — 2026-12-26
+
+### Added
+
+- `StreamParams.market` (`string | string[]`) so SSE and WebSocket odds streams (`stream.odds()`, `stream.oddsWs()`, `stream.all()`) can filter by market type in TypeScript without type casts.
+- Automated README contract tests compiling TypeScript snippets under strict mode and checking tier labels, `limit: 200`, and market-scoped stream filters.
+
+### Changed
+
+- README Quick Start and streaming examples now use `limit: 200`, clear plan labels (`+EV` on Pro, Arbitrage on Hobby, Streaming as a paid add-on), and `market: 'moneyline'` on live odds streams, and fix minor TypeScript snippet type issues.
+
 ## 0.7.0 — 2026-12-23
 
 ### Fixed
