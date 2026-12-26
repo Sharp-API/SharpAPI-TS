@@ -1642,6 +1642,8 @@ export interface ClosingParams {
 export interface StreamParams {
   sportsbook?: string | string[]
   league?: string | string[]
+  /** Market type filter for the SSE streams (e.g. `'moneyline'` or `['moneyline', 'point_spread']`). */
+  market?: string | string[]
   /** Season phase filter for the SSE streams. An unknown value is reported in the stream's `filter_warning` rather than failing the connection. */
   season_type?: SeasonType | (string & {})
   eventId?: string
