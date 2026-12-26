@@ -96,7 +96,11 @@ keys, snake_case):
 ```typescript
 import type { StreamOddsRow } from '@sharp-api/client'
 
-const stream = api.stream.odds({ sportsbook: ['draftkings', 'fanduel'], league: 'nba' })
+const stream = api.stream.odds({
+  sportsbook: ['draftkings', 'fanduel'],
+  league: 'nba',
+  market: 'moneyline',
+})
 const odds = new Map<string, StreamOddsRow>()
 
 // A fresh connection sends a full snapshot; a resumed one replays what you missed.
@@ -236,12 +240,14 @@ bodies. Configure `baseUrl` with the final API origin if your gateway redirects.
 ```typescript
 try {
   const { data } = await api.ev.get()
+  console.log(data.length)
 } catch (err) {
-  if (err.code === 'rate_limited') {
+  const code = (err as { code?: string })?.code
+  if (code === 'rate_limited') {
     // Back off and retry
-  } else if (err.code === 'tier_restricted') {
+  } else if (code === 'tier_restricted') {
     // Upgrade plan
-  } else if (err.code === 'invalid_api_key') {
+  } else if (code === 'invalid_api_key') {
     // Check API key
   }
 }

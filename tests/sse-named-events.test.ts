@@ -108,9 +108,30 @@ describe('SSE stream', () => {
       expect(q.get('api_key')).toBe('sk_test')
       stream.disconnect()
     }
-    // Other filters still go through.
-    api.stream.odds({ sportsbook: 'pinnacle' }).connect()
+    // Other filters still go through, including single and multi-value market filters.
+    api.stream.odds({ sportsbook: 'pinnacle', market: 'moneyline' }).connect()
     expect(lastQuery().get('sportsbook')).toBe('pinnacle')
+    expect(lastQuery().get('market')).toBe('moneyline')
+
+    api.stream
+      .odds({
+        sportsbook: ['draftkings', 'fanduel'],
+        league: 'nba',
+        market: ['moneyline', 'point_spread'],
+      })
+      .connect()
+    expect(lastQuery().get('sportsbook')).toBe('draftkings,fanduel')
+    expect(lastQuery().get('league')).toBe('nba')
+    expect(lastQuery().get('market')).toBe('moneyline,point_spread')
+
+    api.stream.all({ league: 'nba', market: 'moneyline' }).connect()
+    expect(lastQuery().get('channel')).toBe('all')
+    expect(lastQuery().get('market')).toBe('moneyline')
+
+    api.stream.event('evt_1', { market: 'moneyline' }).connect()
+    expect(lastQuery().get('channel')).toBe('odds')
+    expect(lastQuery().get('event_id')).toBe('evt_1')
+    expect(lastQuery().get('market')).toBe('moneyline')
   })
 
   it('hands every documented named event to the handlers for that name', () => {
