@@ -736,6 +736,20 @@ export interface ArbitrageLeg {
   odds_probability: number
   /** Recommended stake in percent of the total. */
   stake_percent: number
+  /**
+   * The largest bet you can place on this leg: a sportsbook's maximum bet in
+   * USD, or on an exchange the money waiting at the best price, in
+   * `size_currency`. Omitted when no size is published, which does not mean
+   * zero.
+   */
+  max_bet?: number
+  /** Currency (ISO 4217) of `max_bet` on an exchange leg. */
+  size_currency?: string
+  /**
+   * ISO 8601 time this leg's price was last updated, as on `odds.get()`.
+   * `null` when that row is gone.
+   */
+  price_updated_at?: string | null
   /** ID of the odds row behind this leg, as on `odds.get()`. */
   odds_id?: string
   /** The sportsbook's own event ID. */
@@ -772,7 +786,10 @@ export interface ArbitrageOpportunity {
   is_live: boolean
   /** Guaranteed profit in percent, before costs. */
   profit_percent: number
-  /** Profit in percent after estimated transaction costs. */
+  /**
+   * Always `profit_percent` minus 0.2, a flat allowance for costs. Exchange fees
+   * are separate: where known, they are already taken out of the odds.
+   */
   estimated_net_profit_percent: number
   /** Sum of the implied probabilities in percent: below 100 is an arbitrage. */
   implied_total: number
@@ -782,6 +799,15 @@ export interface ArbitrageOpportunity {
   is_player_prop: boolean
   player_name: string | null
   stat_category: string | null
+  /** Whether the market is a team total (every market type containing
+   * `team_total`). */
+  is_team_total: boolean
+  /** The team whose total this is, on a team-total row; `null` on every other
+   * row. */
+  team_name: string | null
+  /** Which side of the event `team_name` is. Only on a team-total row whose team
+   * matched one of the event's teams. */
+  team_side?: 'home' | 'away'
   legs: ArbitrageLeg[]
   /**
    * Whether a leg's price has been unchanged for more than 30 seconds (live
