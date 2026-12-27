@@ -2,6 +2,16 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
+## Unreleased
+
+### Added
+
+- The arbitrage types name six fields the API sends. `ArbitrageLeg`: `max_bet` and `size_currency` (the largest bet the leg takes) and `price_updated_at`. `ArbitrageOpportunity`: `is_team_total`, `team_name` and `team_side`.
+
+### Changed
+
+- The comment on `ArbitrageOpportunity.estimated_net_profit_percent` says what the field is: `profit_percent` minus a flat 0.2.
+
 ## 0.7.1 — 2026-12-26
 
 ### Added
