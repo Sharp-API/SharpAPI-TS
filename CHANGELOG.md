@@ -2,6 +2,12 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
+## 0.8.1 — 2026-12-29
+
+### Fixed
+
+- The prices that the client works out are rounded as the API rounds them: a tie goes up. American -8000 gave 1.012 in decimal, and the API says 1.013. Of all American prices from -100000 to 100000, two had a last digit that was one too low: -8000 and -40000.
+
 ## 0.8.0 — 2026-12-29
 
 ### Added
