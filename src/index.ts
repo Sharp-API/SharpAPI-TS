@@ -1737,7 +1737,10 @@ export interface WebSocketParams {
 // it, so a row always has the three prices its type names. They are rounded as
 // the API rounds them: decimal to 3 places, probability to 4.
 
-const round = (value: number, places: number) => Number(value.toFixed(places))
+// A tie goes up, so -8000 is 1.013. `toFixed` takes it to 1.012, because 1.0125
+// is a little less than that in memory.
+const round = (value: number, places: number) =>
+  Math.round(value * 10 ** places) / 10 ** places
 
 const toAmerican = (decimal: number) =>
   Math.round(decimal >= 2 ? (decimal - 1) * 100 : -100 / (decimal - 1))
@@ -1813,7 +1816,7 @@ function namePrice(price: Partial<OddsValue> & { [name: string]: unknown }) {
  *
  * Keep in step with the `version` field of package.json.
  */
-const SDK_VERSION = '0.8.0'
+const SDK_VERSION = '0.8.1'
 const SDK_USER_AGENT = `sharpapi-ts/${SDK_VERSION}`
 
 const RETRY_STATUSES = new Set([502, 503, 504])
