@@ -111,7 +111,8 @@ describe('messages of oddsWs()', () => {
     socket().open()
     const [row, other] = recorded.odds
     socket().receive({ type: 'initial', book: row.sportsbook, data: [row, other] })
-    // `max_bet: null`: no size is on offer any more.
+    // `max_bet: null`: no size is on offer any more. One price is sent, and the
+    // client adds the other two, so the merged row does not keep the old ones.
     const change: OddsChange = {
       id: row.id, event_id: row.event_id, odds_american: 101, is_active: false, max_bet: null,
     }
@@ -119,7 +120,7 @@ describe('messages of oddsWs()', () => {
     const wrong: OddsChange = { id: row.id, odds_american: null }
     expect(wrong.id).toBe(change.id)
     socket().receive({ type: 'odds:update', source: row.sportsbook, count: 1, data: [change] })
-    expect(odds.get(row.id)).toEqual({ ...row, ...change })
+    expect(odds.get(row.id)).toEqual({ ...row, ...change, odds_decimal: 2.01, odds_probability: 0.4975 })
     socket().receive({ type: 'odds:removed', source: row.sportsbook, ids: [row.id] })
     expect([...odds.keys()]).toEqual([other.id])
     stream.disconnect()
