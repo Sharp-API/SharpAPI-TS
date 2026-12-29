@@ -82,6 +82,11 @@ export interface OddsBatchFilters {
   market_segment?: string
   competition_ids?: string[]
   include_futures?: boolean
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
 }
 
 /** One event group in a batch response; each odds row is a GET /odds row plus `market_label`. */
@@ -287,6 +292,9 @@ export interface APIError {
     retry_after?: number
   }
 }
+
+/** A price format: `probability` is the implied probability, 0 to 1. */
+export type OddsFormat = 'american' | 'decimal' | 'probability'
 
 /** A price in several formats, as on `odds.best()` rows. */
 export interface OddsValue {
@@ -1588,6 +1596,11 @@ export interface OddsParams {
   offset?: number
   /** `pagination.next_cursor` of the page before. */
   cursor?: string
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
 }
 
 /** Filters of `odds.best()`: at least one of `sport`, `league` or `event` is required. */
@@ -1631,6 +1644,11 @@ export interface ArbitrageParams {
   /** Rows per page, at most 200 (the API sends 50 when omitted). */
   limit?: number
   offset?: number
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
 }
 
 export interface EVParams {
@@ -1644,6 +1662,11 @@ export interface EVParams {
   offset?: number
   /** `pagination.next_cursor` of the page before. */
   cursor?: string
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
 }
 
 export interface MiddlesParams {
@@ -1656,6 +1679,11 @@ export interface MiddlesParams {
   sort?: 'quality' | 'ev' | 'probability' | 'middle_size'
   limit?: number
   offset?: number
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
 }
 
 export interface ClosingParams {
@@ -1673,6 +1701,11 @@ export interface StreamParams {
   /** Season phase filter for the SSE streams. An unknown value is reported in the stream's `filter_warning` rather than failing the connection. */
   season_type?: SeasonType | (string & {})
   eventId?: string
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
 }
 
 /** Options of `stream.oddsWs()`. */
@@ -1688,6 +1721,84 @@ export interface WebSocketParams {
   min_ev?: number
   /** Minimum profit in percent, on `arbitrage` and `middles`. */
   min_profit?: number
+  /**
+   * The format in which the API sends the price, American when omitted. Each
+   * row has all three prices either way: the client works out the other two.
+   */
+  odds_format?: OddsFormat
+}
+
+// =============================================================================
+// Prices
+// =============================================================================
+
+// The API sends the price of a row in one format: the one `odds_format` names,
+// American by default from February 1, 2027. The two others are worked out from
+// it, so a row always has the three prices its type names. They are rounded as
+// the API rounds them: decimal to 3 places, probability to 4.
+
+const round = (value: number, places: number) => Number(value.toFixed(places))
+
+const toAmerican = (decimal: number) =>
+  Math.round(decimal >= 2 ? (decimal - 1) * 100 : -100 / (decimal - 1))
+
+/**
+ * The three prices of a row that carries exactly one of them. A price outside
+ * its range (American 0, decimal 1, probability 0 or 1) is no price, and the
+ * others are 0 then.
+ */
+function allPrices(
+  row: Record<string, unknown>,
+): [american: number, decimal: number, probability: number] | undefined {
+  // `american`: a price of `odds.best()` under its own three names is complete.
+  if ('american' in row) return undefined
+  const {
+    odds_american: american,
+    odds_decimal: decimal,
+    odds_probability: probability,
+  } = row
+  const sent = [american, decimal, probability].filter(
+    (price) => typeof price === 'number',
+  )
+  if (sent.length !== 1) return undefined
+  if (typeof american === 'number') {
+    if (american === 0) return [0, 0, 0]
+    const exact = 1 + (american > 0 ? american / 100 : -100 / american)
+    return [american, round(exact, 3), round(1 / exact, 4)]
+  }
+  if (typeof decimal === 'number') {
+    if (decimal <= 1) return [0, decimal, 0]
+    return [toAmerican(decimal), decimal, round(1 / decimal, 4)]
+  }
+  const chance = probability as number
+  if (chance <= 0 || chance >= 1) return [0, 0, chance]
+  return [toAmerican(1 / chance), round(1 / chance, 3), chance]
+}
+
+/** Fills in the missing prices on every row of an answer or a stream message. */
+function fillPrices<T>(value: T): T {
+  if (value === null || typeof value !== 'object') return value
+  for (const item of Object.values(value)) fillPrices(item)
+  const row = value as Record<string, unknown>
+  const prices = allPrices(row)
+  if (prices) {
+    ;[row.odds_american, row.odds_decimal, row.odds_probability] = prices
+  }
+  return value
+}
+
+/**
+ * A price of `odds.best()` under the names of {@link OddsValue}. With one price
+ * per row the API calls it `odds_american` there too.
+ */
+function namePrice(price: Partial<OddsValue> & { [name: string]: unknown }) {
+  if ('american' in price) return
+  const { odds_american, odds_decimal, odds_probability } = price
+  price.american = odds_american as number
+  price.decimal = odds_decimal as number
+  price.probability = odds_probability
+  delete price.odds_american
+  delete price.odds_decimal
 }
 
 // =============================================================================
@@ -1702,7 +1813,7 @@ export interface WebSocketParams {
  *
  * Keep in step with the `version` field of package.json.
  */
-const SDK_VERSION = '0.7.1'
+const SDK_VERSION = '0.8.0'
 const SDK_USER_AGENT = `sharpapi-ts/${SDK_VERSION}`
 
 const RETRY_STATUSES = new Set([502, 503, 504])
@@ -1839,7 +1950,7 @@ class HttpClient {
         ;(payload as { data: unknown }).data = []
       }
 
-      return payload as T
+      return fillPrices(payload) as T
     }
 
     throw lastNetworkError ?? new Error('Max retries exceeded')
@@ -2165,7 +2276,7 @@ export class StreamManager<_T = unknown> {
   private dispatch(name: StreamEventType, raw: string): unknown {
     let data: unknown
     try {
-      data = JSON.parse(raw)
+      data = fillPrices(JSON.parse(raw))
     } catch (err) {
       console.error(`[SharpAPI] Failed to parse SSE ${name} event:`, err)
       return undefined
@@ -2538,7 +2649,7 @@ export class WebSocketStreamManager<_T = unknown> {
 
     this.ws.onmessage = (event) => {
       try {
-        const message = JSON.parse(event.data) as WebSocketMessage
+        const message = fillPrices(JSON.parse(event.data)) as WebSocketMessage
         this.emit(message)
       } catch (err) {
         console.error('[SharpAPI] Failed to parse WebSocket message:', err)
@@ -2854,7 +2965,17 @@ class OddsResource {
    * `league` or `event` is required.
    */
   async best(params: BestOddsParams): Promise<APIResponse<BestOdds[]>> {
-    return this.http.get('/api/v1/odds/best', { ...params })
+    const answer = await this.http.get<APIResponse<BestOdds[]>>(
+      '/api/v1/odds/best',
+      { ...params },
+    )
+    for (const row of answer.data) {
+      const books = (row.all_books ?? []).map((book) => book.odds)
+      for (const price of [row.best_odds, row.consensus_odds, ...books]) {
+        if (price) namePrice(price as Partial<OddsValue>)
+      }
+    }
+    return answer
   }
 
   /** Compare every sportsbook's prices on one event, one row per outcome. */
@@ -3124,6 +3245,9 @@ class StreamResource {
       typeof value === 'string' ? [value] : value
     const url = new URL('wss://ws.sharpapi.io')
     url.searchParams.set('api_key', this.apiKey)
+    if (params.odds_format) {
+      url.searchParams.set('odds_format', params.odds_format)
+    }
     return new WebSocketStreamManager(
       url.toString(),
       {
