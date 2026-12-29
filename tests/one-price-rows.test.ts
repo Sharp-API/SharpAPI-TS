@@ -96,6 +96,10 @@ it('rounds as the API does, and a price of 0 stays no price', async () => {
     [{ odds_american: -110 }, [-110, 1.909, 0.5238]],
     [{ odds_american: 150 }, [150, 2.5, 0.4]],
     [{ odds_decimal: 1.909 }, [-110, 1.909, 0.5238]],
+    // Ties go up: 1.3125, 1.0125 and 0.15625.
+    [{ odds_american: -320 }, [-320, 1.313, 0.7619]],
+    [{ odds_american: -8000 }, [-8000, 1.013, 0.9877]],
+    [{ odds_american: 540 }, [540, 6.4, 0.1563]],
     [{ odds_decimal: 2 }, [100, 2, 0.5]],
     [{ odds_probability: 0.25 }, [300, 4, 0.25]],
     [{ odds_probability: 0.8 }, [-400, 1.25, 0.8]],
