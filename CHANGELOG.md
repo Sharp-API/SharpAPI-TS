@@ -2,11 +2,16 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
-## Unreleased
+## 0.8.0 — 2026-12-29
 
 ### Added
 
+- `odds_format` (`'american'`, `'decimal'` or `'probability'`) on `odds.get()`, `odds.best()`, `odds.batch()`, `ev.get()`, `arbitrage.get()`, `middles.get()` and every price stream: the format in which the API sends the price.
 - The arbitrage types name six fields the API sends. `ArbitrageLeg`: `max_bet` and `size_currency` (the largest bet the leg takes) and `price_updated_at`. `ArbitrageOpportunity`: `is_team_total`, `team_name` and `team_side`.
+
+### Fixed
+
+- A row with one price has all three again. The API sends such rows when a request names `odds_format`, and from February 1, 2027 also when it names none: `odds_american` only. `odds_decimal` and `odds_probability` then read `undefined`, although the types promise them. The client now works out the prices that were not sent, in answers and in stream messages. Update before that day if your code reads them.
 
 ### Changed
 

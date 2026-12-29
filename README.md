@@ -88,6 +88,23 @@ do {
 `odds.get()`, `events.list()` and `ev.get()` (in its default order) have a cursor.
 On the other lists, pass `pagination.next_offset` as `offset`.
 
+## Price Formats
+
+`odds_format` picks the format of the price: `american`, `decimal` or `probability`
+(0 to 1). The API then sends that one price on each row. From February 1, 2027 it
+also sends one price when you name no format: the American one. The client works out
+the other two, so a row always has all three, on the streams too:
+
+```typescript
+const { data: rows } = await api.odds.get({
+  league: 'nba',
+  market: 'moneyline',
+  odds_format: 'decimal',
+  limit: 200,
+})
+for (const row of rows) console.log(row.odds_decimal, row.odds_american, row.odds_probability)
+```
+
 ## SSE Streaming
 
 Handlers take the server's event names, and receive each payload as sent (wire
