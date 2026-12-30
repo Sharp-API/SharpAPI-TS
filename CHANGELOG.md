@@ -2,6 +2,12 @@
 
 All notable changes to `@sharp-api/client` are documented here.
 
+## Unreleased
+
+### Added
+
+- `devig_method` (`'power'`, `'multiplicative'`, `'additive'`, `'worst_case'` or `'best_case'`) on `ev.get()`, on the SSE streams `opportunities()` and `all()`, and on `stream.oddsWs()` for its `ev` channel: how the bookmaker's margin is taken out of the sharp book's prices. The API uses `power` when it is not named.
+
 ## 0.8.1 — 2026-12-29
 
 ### Fixed

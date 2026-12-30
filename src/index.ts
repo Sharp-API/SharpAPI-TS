@@ -296,6 +296,14 @@ export interface APIError {
 /** A price format: `probability` is the implied probability, 0 to 1. */
 export type OddsFormat = 'american' | 'decimal' | 'probability'
 
+/** How the bookmaker's margin is taken out of the sharp book's prices. */
+export type DevigMethod =
+  | 'power'
+  | 'multiplicative'
+  | 'additive'
+  | 'worst_case'
+  | 'best_case'
+
 /** A price in several formats, as on `odds.best()` rows. */
 export interface OddsValue {
   american: number
@@ -1654,6 +1662,8 @@ export interface ArbitrageParams {
 export interface EVParams {
   sport?: string
   league?: string
+  /** How the margin is taken out of the sharp book's prices, `power` when omitted. */
+  devig_method?: DevigMethod
   min_ev?: number
   sportsbook?: string
   live?: boolean
@@ -1708,6 +1718,12 @@ export interface StreamParams {
   odds_format?: OddsFormat
 }
 
+/** Options of the SSE streams that carry +EV rows: `opportunities()` and `all()`. */
+export interface EVStreamParams extends StreamParams {
+  /** How the margin is taken out of the sharp book's prices, `power` when omitted. */
+  devig_method?: DevigMethod
+}
+
 /** Options of `stream.oddsWs()`. */
 export interface WebSocketParams {
   /** What to receive, `odds` when omitted. */
@@ -1717,6 +1733,8 @@ export interface WebSocketParams {
   league?: string | string[]
   market?: string | string[]
   eventId?: string | string[]
+  /** How the margin is taken out of the sharp book's prices, on the `ev` channel: `power` when omitted. */
+  devig_method?: DevigMethod
   /** Minimum EV in percent, on the `ev` channel. */
   min_ev?: number
   /** Minimum profit in percent, on `arbitrage` and `middles`. */
@@ -2519,6 +2537,8 @@ export interface WebSocketFilters {
   leagues?: string[]
   markets?: string[]
   eventIds?: string[]
+  /** How the margin is taken out of the sharp book's prices, on the `ev` channel: `power` when omitted. */
+  devig_method?: DevigMethod
   /** Minimum EV in percent, on the `ev` channel. */
   min_ev?: number
   /** Minimum profit in percent, on `arbitrage` and `middles`. */
@@ -2605,6 +2625,7 @@ export class WebSocketStreamManager<_T = unknown> {
       league: filters.leagues,
       market: filters.markets,
       event_id: filters.eventIds,
+      devig_method: filters.devig_method,
       min_ev: filters.min_ev,
       min_profit: filters.min_profit,
     }
@@ -3172,7 +3193,7 @@ class StreamResource {
   // The server reads the channel from `channel` and the event filter from
   // `event_id`. It ignores `type` and `eventId`, so a stream sent with those
   // got the default `opportunities` channel, unfiltered.
-  private sseUrl(channel: string, params?: StreamParams): string {
+  private sseUrl(channel: string, params?: EVStreamParams): string {
     const { eventId, ...filters } = params ?? {}
     return this.http.getStreamUrl('/api/v1/stream', {
       ...filters,
@@ -3194,12 +3215,12 @@ class StreamResource {
    * Create opportunities stream (SSE): `snapshot` chunks, then
    * `ev:`/`arb:`/`middles:`/`low_hold:` `detected` and `expired` events.
    */
-  opportunities(params?: StreamParams): StreamManager {
+  opportunities(params?: EVStreamParams): StreamManager {
     return new StreamManager(this.sseUrl('opportunities', params))
   }
 
   /** Create unified stream (odds + opportunities) - SSE */
-  all(params?: StreamParams): StreamManager {
+  all(params?: EVStreamParams): StreamManager {
     return new StreamManager(this.sseUrl('all', params))
   }
 
@@ -3259,6 +3280,7 @@ class StreamResource {
         leagues: list(params.league),
         markets: list(params.market),
         eventIds: list(params.eventId),
+        devig_method: params.devig_method,
         min_ev: params.min_ev,
         min_profit: params.min_profit,
       },
